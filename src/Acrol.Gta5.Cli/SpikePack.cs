@@ -13,6 +13,9 @@ internal static class SpikePack
     /// <summary>Flags found on a base-game station that has separate music, ident and DJ lists.</summary>
     private const uint StockStationFlags = 0xAA800A54;
 
+    /// <summary>Hash of the 100-entry adverts list a base-game station refers to. Its name is not known to us.</summary>
+    private const uint StockAdvertsList = 0xBFEE598E;
+
     private static readonly double[][] Scales =
     {
         new[] { 261.63, 329.63, 392.00, 523.25, 392.00, 329.63 },
@@ -41,16 +44,23 @@ internal static class SpikePack
         a.AddList("music", RadioTrackCategory.Music).Streams.Add(Premixed("acrol_a_mix", 32000, "A"));
         pack.Stations.Add(a);
 
-        // B: like a stock station. Separate tracks, idents and DJ clips; the game decides what plays when.
-        pack.Stations.Add(Scheduled("radio_50_acrol_b", "RADIO_50_COMMUNITYSLOT", "ACROL B Scheduled", 22700, "acrol_b", "B", a.Flags));
+        // D: the control for game-scheduled stations, already seen working. Separate songs, idents and DJ clips,
+        // with the flags of a base-game station. The stations below each change one thing compared with D.
+        pack.Stations.Add(Scheduled("radio_52_acrol_d", "RADIO_52_COMMUNITYSLOT", "ACROL D Scheduled", 22900, "acrol_d", "D"));
 
-        // C: as A, at 48 kHz, the rate of the game's own radio audio.
-        var c = new RadioStation("radio_51_acrol_c", "RADIO_51_COMMUNITYSLOT", "ACROL C 48 kHz", 22800);
-        c.AddList("music", RadioTrackCategory.Music).Streams.Add(Premixed("acrol_c_mix", 48000, "C"));
-        pack.Stations.Add(c);
+        // E: D plus the adverts list that base-game stations use. The adverts come from the player's own game.
+        RadioStation e = Scheduled("radio_53_acrol_e", "RADIO_53_COMMUNITYSLOT", "ACROL E Stock ads", 23000, "acrol_e", "E");
+        e.ExternalTrackLists.Add(StockAdvertsList);
+        pack.Stations.Add(e);
 
-        // D: as B, with the flags of a base-game station instead of those of add-on stations.
-        pack.Stations.Add(Scheduled("radio_52_acrol_d", "RADIO_52_COMMUNITYSLOT", "ACROL D Stock flags", 22900, "acrol_d", "D", StockStationFlags));
+        // F: D plus an adverts list of our own (a fast high trill).
+        pack.Stations.Add(Scheduled("radio_54_acrol_f", "RADIO_54_COMMUNITYSLOT", "ACROL F Own ads", 23100, "acrol_f", "F", ownAdverts: true));
+
+        // G: D with DJ talk-over windows marked on every song: the first and last six seconds.
+        pack.Stations.Add(Scheduled("radio_55_acrol_g", "RADIO_55_COMMUNITYSLOT", "ACROL G DJ windows", 23200, "acrol_g", "G", djWindowMs: 6000));
+
+        // H: D at 48 kHz.
+        pack.Stations.Add(Scheduled("radio_50_acrol_h", "RADIO_50_COMMUNITYSLOT", "ACROL H 48 kHz", 22700, "acrol_h", "H", rate: 48000));
 
         pack.WriteToFile(path);
         Console.WriteLine($"Wrote {path} ({new FileInfo(path).Length:N0} bytes), {pack.Stations.Count} stations");
@@ -74,25 +84,42 @@ internal static class SpikePack
         return stream;
     }
 
-    private static RadioStation Scheduled(string entry, string slot, string display, int order, string prefix, string tag, uint flags)
+    private static RadioStation Scheduled(string entry, string slot, string display, int order, string prefix, string tag,
+        int rate = 32000, int? djWindowMs = null, bool ownAdverts = false)
     {
-        var station = new RadioStation(entry, slot, display, order) { Flags = flags };
+        var station = new RadioStation(entry, slot, display, order) { Flags = StockStationFlags };
 
         RadioTrackList music = station.AddList("music", RadioTrackCategory.Music);
         for (int t = 0; t < Titles.Length; t++)
         {
-            var audio = new Audio(32000);
+            var audio = new Audio(rate);
             audio.Track(Scales[t], seconds: 30, noteMs: 250 + 60 * t);
             RadioStream stream = audio.ToStream($"{prefix}_song_{t + 1}");
             stream.Cues.Add(new RadioCue(0, stream.DurationMs, $"{tag}: {Titles[t]}", "ACROL Synthetic"));
+            if (djWindowMs is int window)
+            {
+                stream.DjIntroEndMs = window;
+                stream.DjOutroStartMs = stream.DurationMs - window;
+            }
             music.Streams.Add(stream);
+        }
+
+        if (ownAdverts)
+        {
+            RadioTrackList adverts = station.AddList("adverts", RadioTrackCategory.Adverts);
+            for (int i = 1; i <= 2; i++)
+            {
+                var audio = new Audio(rate);
+                audio.Trill(seconds: 4 + 2 * i);
+                adverts.Streams.Add(audio.ToStream($"{prefix}_ad_{i}"));
+            }
         }
 
         // Idents: rising beeps, one to three groups so they can be told apart.
         RadioTrackList idents = station.AddList("idents", RadioTrackCategory.Idents);
         for (int i = 1; i <= 3; i++)
         {
-            var audio = new Audio(32000);
+            var audio = new Audio(rate);
             for (int n = 0; n < i; n++) audio.Ident();
             idents.Streams.Add(audio.ToStream($"{prefix}_id_{i}"));
         }
@@ -101,7 +128,7 @@ internal static class SpikePack
         RadioTrackList solos = station.AddList("djsolo", RadioTrackCategory.DjSolo);
         for (int i = 1; i <= 2; i++)
         {
-            var audio = new Audio(32000);
+            var audio = new Audio(rate);
             audio.Buzz(pulses: 4 + 4 * i);
             solos.Streams.Add(audio.ToStream($"{prefix}_solo_{i}"));
         }
@@ -173,6 +200,20 @@ internal static class SpikePack
                     Both((short)(0.25 * envelope * wave * short.MaxValue));
                 }
                 Silence(120);
+            }
+            Silence(300);
+        }
+
+        /// <summary>A fast high trill, standing in for an advert.</summary>
+        public void Trill(int seconds)
+        {
+            Silence(300);
+            int samples = _rate * seconds;
+            for (int i = 0; i < samples; i++)
+            {
+                double freq = (i * 12 / _rate) % 2 == 0 ? 1568.0 : 1975.5;
+                double envelope = Math.Min(1.0, Math.Min(i, samples - i) / (0.05 * _rate));
+                Both((short)(0.25 * envelope * Math.Sin(2 * Math.PI * freq * i / _rate) * short.MaxValue));
             }
             Silence(300);
         }

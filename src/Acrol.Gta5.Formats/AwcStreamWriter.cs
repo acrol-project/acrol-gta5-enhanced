@@ -28,11 +28,21 @@ namespace Acrol.Gta5.Formats
         {
             Name = name ?? throw new ArgumentNullException(nameof(name));
             Value = value;
+            Bits = BitConverter.ToUInt32(BitConverter.GetBytes(value), 0);
             SampleOffset = sampleOffset;
         }
 
         public string Name { get; }
         public float Value { get; }
+
+        /// <summary>The four bytes stored as the marker's value: a float, or the hash of a word such as "intro_start".</summary>
+        public uint Bits { get; private set; }
+
+        /// <summary>A marker whose value is a word, stored as its hash.</summary>
+        public static AwcMarker Word(string name, string word, uint sampleOffset)
+        {
+            return new AwcMarker(name, 0f, sampleOffset) { Bits = Joaat.Hash(word) };
+        }
         public uint SampleOffset { get; }
     }
 
@@ -160,7 +170,7 @@ namespace Acrol.Gta5.Formats
                 foreach (AwcMarker m in _markers)
                 {
                     w.Write(Joaat.Hash(m.Name));
-                    w.Write(m.Value);
+                    w.Write(m.Bits);
                     w.Write(m.SampleOffset);
                     w.Write(0u);
                 }

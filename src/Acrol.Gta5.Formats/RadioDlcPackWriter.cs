@@ -43,6 +43,12 @@ namespace Acrol.Gta5.Formats
         public short[] Right { get; }
         public List<RadioCue> Cues { get; } = new List<RadioCue>();
         public int DurationMs => (int)(Left.LongLength * 1000 / SampleRate);
+
+        /// <summary>End of the opening stretch a DJ may talk over, counted from the start. Null: no DJ markers at the start.</summary>
+        public int? DjIntroEndMs { get; set; }
+
+        /// <summary>Start of the closing stretch a DJ may talk over. Null: no DJ markers at the end.</summary>
+        public int? DjOutroStartMs { get; set; }
     }
 
     public sealed class RadioStation
@@ -69,6 +75,9 @@ namespace Acrol.Gta5.Formats
         public uint Flags { get; set; } = 0xAAA809AA;
 
         public List<RadioTrackList> TrackLists { get; } = new List<RadioTrackList>();
+
+        /// <summary>Hashes of track lists defined outside this pack, for example a list shipped with the game.</summary>
+        public List<uint> ExternalTrackLists { get; } = new List<uint>();
 
         /// <summary>Adds a track list and returns it.</summary>
         public RadioTrackList AddList(string suffix, RadioTrackCategory category)
@@ -167,7 +176,7 @@ namespace Acrol.Gta5.Formats
                 var awc = new AwcStreamWriter(
                     new[] { new AwcChannel(stream.Name + "_left", stream.Left), new AwcChannel(stream.Name + "_right", stream.Right) },
                     stream.SampleRate,
-                    Timeline(stream, cueIds).Select(p => new AwcMarker("trackid", p.Id, (uint)((long)p.Ms * stream.SampleRate / 1000))));
+                    Markers(stream, cueIds));
                 rpf.AddFile($"x64/audio/sfx/{WavePack}/{stream.Name.ToLowerInvariant()}.awc", awc.ComputeLength(), awc.Write);
             }
 
@@ -178,6 +187,25 @@ namespace Acrol.Gta5.Formats
         }
 
         private string StreamSound(RadioStream s) => $"{WavePack}_{s.Name}";
+        private static List<AwcMarker> Markers(RadioStream stream, Dictionary<RadioCue, int> cueIds)
+        {
+            uint At(int ms) => (uint)((long)ms * stream.SampleRate / 1000);
+            var markers = Timeline(stream, cueIds).Select(p => new AwcMarker("trackid", p.Id, At(p.Ms))).ToList();
+
+            // Same marker and value names as the game's own songs.
+            if (stream.DjIntroEndMs is int introEnd)
+            {
+                markers.Add(AwcMarker.Word("dj", "intro_start", 0));
+                markers.Add(AwcMarker.Word("dj", "intro_end", At(introEnd)));
+            }
+            if (stream.DjOutroStartMs is int outroStart)
+            {
+                markers.Add(AwcMarker.Word("dj", "outro_start", At(outroStart)));
+                markers.Add(AwcMarker.Word("dj", "outro_end", At(stream.DurationMs)));
+            }
+            return markers;
+        }
+
         private static string TrackList(RadioStation s, RadioTrackList list) => $"{s.EntryName}_{list.Suffix}";
         private IEnumerable<RadioStream> AllStreams() => Stations.SelectMany(s => s.TrackLists).SelectMany(l => l.Streams);
 
@@ -227,10 +255,11 @@ namespace Acrol.Gta5.Formats
                     Encoding.ASCII.GetBytes(s.SlotName, 0, s.SlotName.Length, name, 0);
                     w.Write(name);
                     w.Write((ushort)0);
-                    w.Write(s.TrackLists.Count);
+                    w.Write(s.TrackLists.Count + s.ExternalTrackLists.Count);
                     foreach (RadioTrackList list in s.TrackLists) w.Write(Joaat.Hash(TrackList(s, list)));
+                    foreach (uint external in s.ExternalTrackLists) w.Write(external);
                     var item = new RelItem(s.EntryName, ms.ToArray());
-                    for (int i = 0; i < s.TrackLists.Count; i++) item.HashOffsets.Add(56 + 4 * i);
+                    for (int i = 0; i < s.TrackLists.Count + s.ExternalTrackLists.Count; i++) item.HashOffsets.Add(56 + 4 * i);
                     rel.Add(item);
                 }
             }

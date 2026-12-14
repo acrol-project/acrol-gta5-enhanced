@@ -77,6 +77,16 @@ Read with OpenRAGE from the installed game, described in our own words. Example:
 - **Songs carry four kinds of markers**: `trackid` (text number), `beat` (a number, probably tempo), `dj` with the values `intro_start`, `intro_end`, `outro_start`, `outro_end` (hashed), and `rockout` with `start` and `end` (hashed). The `dj` markers are the windows a DJ may talk over; `rockout` presumably drives character reactions to the music.
 - Station flags on that station are `0xAA800A54`; working add-on stations use `0xAAA809AA`. Meaning of the bits not known.
 
+## Game-scheduled stations (build 1.0.1158.16)
+
+Third game test: four stations from generated audio in one pack.
+
+- **Separate lists work for an add-on station.** With a music list (three songs), an idents list (three clips) and a DJ solo list (two clips), each clip in its own file, the game plays songs in varying order and sometimes plays an ident or a DJ clip between songs.
+- **The game overlaps items.** The next item starts shortly before the song ends, not strictly after. A very short ident can therefore let two songs overlap; idents should be at least a few seconds long.
+- **48 kHz ADPCM plays at correct pitch and speed.**
+- **Station flags matter.** With the flags of a base-game station (`0xAA800A54`) a stock news segment was heard on our station; with the add-on flags (`0xAAA809AA`) none was heard in the same session. Not a controlled comparison: listening time was short.
+- Four add-on stations of ours and six from the reference pack coexisted: no crash, silence or missing wheel entry.
+
 ## Our own writers
 
 - `acrol-gta5 spike-pack <folder>` builds a test station from generated tones with our own code: archive, audio container, sound data, radio data and text.
