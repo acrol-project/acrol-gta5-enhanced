@@ -87,6 +87,21 @@ Third game test: four stations from generated audio in one pack.
 - **Station flags matter.** With the flags of a base-game station (`0xAA800A54`) a stock news segment was heard on our station; with the add-on flags (`0xAAA809AA`) none was heard in the same session. Not a controlled comparison: listening time was short.
 - Four add-on stations of ours and six from the reference pack coexisted: no crash, silence or missing wheel entry.
 
+Fourth game test: six stations, each changing one thing from the scheduled control.
+
+- **Stock news confirmed** on the control with base-game flags (`0xAA800A54`), a second time.
+- **Stock adverts work on an add-on station.** Referring to the base game's adverts list by its hash (`0xBFEE598E`) from our station settings made real adverts play, with news still present. The adverts are played from the player's own game; nothing of them is in our pack.
+- **Our own adverts list works** (category 0): our clip played between a song and an ident.
+- **`dj` markers alone change nothing audible.** With intro and outro windows of six seconds marked on every song, idents and DJ solo clips overlapped songs no more than without. So these markers do not move idents or solo clips; whatever uses them (presumably the per-song DJ lines of stock stations) is something we do not write yet.
+- **Scheduled stations at 48 kHz** behave like those at 32 kHz.
+- Six of our stations plus six from the reference pack coexisted without a crash, silence or missing wheel entry.
+
+### Stock DJ lines (not reproduced yet)
+
+- A base-game station keeps its DJ lines in bank files next to the songs: `intro` (69 short clips for a station of about 38 songs), `general` (43), `time` and `to`. These are not streams: one file holds many separate named clips (container flags `0xFF0A`).
+- Idents are two-channel streams; DJ solo clips are one-channel streams. Ours are all two-channel and work.
+- How the game picks a line from `intro` for a given song, and how that ties to the `dj` markers, is not worked out. It needs a second kind of audio container from our writer and probably entries in a data file we have not looked at.
+
 ## Our own writers
 
 - `acrol-gta5 spike-pack <folder>` builds a test station from generated tones with our own code: archive, audio container, sound data, radio data and text.
