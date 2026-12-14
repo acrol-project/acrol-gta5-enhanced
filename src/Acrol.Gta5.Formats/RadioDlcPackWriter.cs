@@ -7,16 +7,6 @@ using System.Text;
 
 namespace Acrol.Gta5.Formats
 {
-    [Flags]
-    public enum RadioCueText
-    {
-        /// <summary>The pack's own trackid.gxt2.</summary>
-        TrackTable = 1,
-        /// <summary>The pack's global.gxt2.</summary>
-        GlobalTable = 2,
-        Both = TrackTable | GlobalTable
-    }
-
     /// <summary>A stretch of a stream during which a track title and artist are shown.</summary>
     public sealed class RadioCue
     {
@@ -33,9 +23,6 @@ namespace Acrol.Gta5.Formats
         public int EndMs { get; }
         public string Title { get; }
         public string Artist { get; }
-
-        /// <summary>Which text tables receive the title and artist. Exists to test what the game reads.</summary>
-        public RadioCueText Text { get; set; } = RadioCueText.Both;
     }
 
     /// <summary>One pre-mixed stereo stream. The game plays it from start to end.</summary>
@@ -315,25 +302,17 @@ namespace Acrol.Gta5.Formats
                 global.Add(s.EntryName, s.DisplayName);
             }
 
-            var tracks = new Gxt2Writer();
+            // Track text goes in the global table. A pack's own trackid.gxt2 is ignored when another
+            // add-on pack also carries one (observed in the game), while every pack's global table is read.
             foreach (KeyValuePair<RadioCue, int> cue in cueIds)
             {
                 string id = cue.Value.ToString(CultureInfo.InvariantCulture);
-                if ((cue.Key.Text & RadioCueText.TrackTable) != 0)
-                {
-                    tracks.Add(id + "S", cue.Key.Title);
-                    tracks.Add(id + "A", cue.Key.Artist);
-                }
-                if ((cue.Key.Text & RadioCueText.GlobalTable) != 0)
-                {
-                    global.Add(id + "S", cue.Key.Title);
-                    global.Add(id + "A", cue.Key.Artist);
-                }
+                global.Add(id + "S", cue.Key.Title);
+                global.Add(id + "A", cue.Key.Artist);
             }
 
             var rpf = new Rpf7Writer();
             rpf.AddFile("global.gxt2", global.ToArray());
-            rpf.AddFile("trackid.gxt2", tracks.ToArray());
             return rpf.ToArray();
         }
 
@@ -384,7 +363,7 @@ namespace Acrol.Gta5.Formats
         private static string TextMetaXml()
         {
             return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<CExtraTextMetaFile>\n  <hasGlobalTextFile value=\"true\" />\n"
-                + "  <hasAdditionalText value=\"true\" />\n  <isTitleUpdate value=\"false\" />\n</CExtraTextMetaFile>\n";
+                + "  <hasAdditionalText value=\"false\" />\n  <isTitleUpdate value=\"false\" />\n</CExtraTextMetaFile>\n";
         }
 
         private static byte[] Utf8(string text) => new UTF8Encoding(false).GetBytes(text);

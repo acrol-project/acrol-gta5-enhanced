@@ -18,7 +18,7 @@ What we have observed ourselves, in our own words. Each entry states the game bu
 | Question | Answer | Observed on |
 |---|---|---|
 | Does OpenRPF load a pack from `mods` on this build? | Yes. It redirects stock archives to their copies in `mods` and loads a new pack from `mods\update\x64\dlcpacks\<name>\dlc.rpf`. | 1.0.1158.16 |
-| Does an add-on station appear on the wheel and play music? | Yes, for the reference pack and for a pack built by our own code. Track title and artist do not show yet for ours. | 1.0.1158.16 |
+| Does an add-on station appear on the wheel and play music? | Yes, for the reference pack and for a pack built by our own code, with track title and artist. | 1.0.1158.16 |
 | Which audio codec and sample rate does the game accept in our pack? | At least IMA ADPCM at 32 kHz, as a two-channel multi-channel stream in 512 KB blocks. Other codecs and rates are not tested. | 1.0.1158.16 |
 | Does an unencrypted archive load? | Yes for a root archive: the `mods` copy of `update.rpf` carries the `OPEN` marker in its header and loads. The reference pack itself carries the same marker value as the original `update.rpf`, so an unencrypted DLC pack is not tested yet. | 1.0.1158.16 |
 | Do DJ talk-over, ads and idents work for an add-on station? | They play, but in the reference pack they are baked into one long pre-mixed stream per track list. The game choosing separate DJ, ad and ident clips for an add-on station is not tested. | 1.0.1158.16 |
@@ -54,7 +54,7 @@ Worked out by hashing candidate names and comparing with the hashes in working f
 | Wave pack | `dlc_<pack>\<file>` (backslash), `<file>` being the `.awc` name without extension. |
 | Wave (channel) identifier | Low 29 bits of the hash of `<file>_left` or `<file>_right`. Channels are stored in identifier order. |
 | Stream sound | `dlc_<pack>_<file>`; its two channel sounds are `dlc_<pack>_<file>_<file>_left` and `..._right`. |
-| Track title and artist | `trackid.gxt2`, keys `<number>S` (title) and `<number>A` (artist). |
+| Track title and artist | Keys `<number>S` (title) and `<number>A` (artist). The reference pack keeps them in its own `trackid.gxt2`; we keep them in `global.gxt2` (see the log). |
 | Position of each title | Markers named `trackid` inside the `.awc`: a number (as a float) and a sample position. Number 1 means "no track". |
 | Text-ID entry in the radio data | In the game's own DLC it is named `RTT_` followed by the stream sound's hash as eight hex digits. The reference pack does not follow that rule and its titles still show, so the markers seem to be enough. We write both. |
 
@@ -71,7 +71,10 @@ Worked out by hashing candidate names and comparing with the hashes in working f
 - OpenRAGE 0.8.0 reads the result without errors (`verify`), lists the expected entries, and decodes the audio to the tones we generated, with left and right as intended.
 - First game test, build 1.0.1158.16, with the reference pack also installed: the station is on the wheel under its name, the slot 49 icon is white text reading "COMMUNITY SLOT 49", audio plays with correct stereo, the stream loops, engine cut-off and muffling work, and the reference pack's six stations are unaffected. This also shows an unencrypted DLC pack loads.
 - In that test the share prompt appeared during tracks and not between them, so the `trackid` markers are read. Title and artist did not show. Track text was only in the pack's `trackid.gxt2`, with numbers from 31000.
-- The game's own DLC packs carry no `trackid.gxt2`; their track text is in the base game's table. Working guess, not confirmed: only one pack's `trackid.gxt2` is used, and the reference pack's shadowed ours. The second test pack puts each track's text in a different table (both, track table only, global table only) to find out.
+- The game's own DLC packs carry no `trackid.gxt2`; their track text is in the base game's table.
+- Second game test, same build, reference pack still installed. Each track stored its text in a different table. Title and artist showed for the track with text in both tables and for the track with text in `global.gxt2` only. They did not show for the track with text in `trackid.gxt2` only. The reference pack's titles kept showing. So with two add-on packs that each carry a `trackid.gxt2`, ours was not read, while every pack's `global.gxt2` is.
+- Decision: our packs store track text (`<number>S`, `<number>A`) in `global.gxt2`, carry no `trackid.gxt2`, and declare no additional text. That last variant (no `trackid.gxt2` at all) is built but not yet tried in the game.
+- Track text numbers from 31000 work.
 
 ## Log
 
