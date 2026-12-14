@@ -65,6 +65,18 @@ Worked out by hashing candidate names and comparing with the hashes in working f
 - A chunk is a 4-byte state (step index, predictor) and 4,088 samples at 4 bits each, low nibble first. With two channels a block holds 127 chunks per channel.
 - The data chunk size is stored in 28 bits, so one container holds at most 256 MB: about 2 hours 15 minutes of stereo at 32 kHz.
 
+## How a base-game station is built (Enhanced, build 1.0.1158.16)
+
+Read with OpenRAGE from the installed game, described in our own words. Example: the classic rock station.
+
+- **Station settings** refer to five track lists, not one. Their names follow `<station>_music`, `<station>_music_new`, `<station>_idents`, `<station>_djsolo`; the fifth is a list of 100 entries with category 0 whose name we did not find (very likely the shared adverts).
+- **Track list category** is the byte right after the flags: 0 for the 100-entry list, 1 idents, 2 music, 5 DJ solo. The rest of the list has the same bytes as in the add-on pack.
+- **Each song is its own audio file**, as are idents (`id_NN`) and DJ solo clips (`mono_solo_NN`). Two larger files, `intro` and `general`, look like banks of DJ lines; not examined.
+- **Sound definitions for a song are identical in shape to what we write**: a streaming sound with the same flags and category, and two channel sounds panned 307 and 53.
+- **Audio format differs from ours**: 48,000 Hz, codec number 7, container flags `0xFF0C` instead of `0xFF05`, and the data chunk is not readable as stored (OpenRAGE shows a decoded view). No table of first-chunk indexes. Block headers have a different layout from the ADPCM one.
+- **Songs carry four kinds of markers**: `trackid` (text number), `beat` (a number, probably tempo), `dj` with the values `intro_start`, `intro_end`, `outro_start`, `outro_end` (hashed), and `rockout` with `start` and `end` (hashed). The `dj` markers are the windows a DJ may talk over; `rockout` presumably drives character reactions to the music.
+- Station flags on that station are `0xAA800A54`; working add-on stations use `0xAAA809AA`. Meaning of the bits not known.
+
 ## Our own writers
 
 - `acrol-gta5 spike-pack <folder>` builds a test station from generated tones with our own code: archive, audio container, sound data, radio data and text.

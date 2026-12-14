@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using Acrol.Gta5.Formats;
 
 namespace Acrol.Gta5.Formats.Tests;
@@ -137,7 +137,7 @@ public class WriterTests
         var stream = new RadioStream("unit_1", 32000, tone, tone);
         stream.Cues.Add(new RadioCue(500, 2500, "Title", "Artist"));
         var station = new RadioStation("radio_49_unit", "RADIO_49_COMMUNITYSLOT", "Unit FM", 22600);
-        station.Streams.Add(stream);
+        station.AddList("music", RadioTrackCategory.Music).Streams.Add(stream);
         var pack = new RadioDlcPackWriter("unit");
         pack.Stations.Add(station);
 

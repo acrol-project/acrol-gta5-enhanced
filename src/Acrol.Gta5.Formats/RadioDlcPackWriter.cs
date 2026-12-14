@@ -64,6 +64,42 @@ namespace Acrol.Gta5.Formats
 
         public string DisplayName { get; }
         public int WheelOrder { get; }
+
+        /// <summary>Behaviour flags. The default is the value found in working add-on stations.</summary>
+        public uint Flags { get; set; } = 0xAAA809AA;
+
+        public List<RadioTrackList> TrackLists { get; } = new List<RadioTrackList>();
+
+        /// <summary>Adds a track list and returns it.</summary>
+        public RadioTrackList AddList(string suffix, RadioTrackCategory category)
+        {
+            var list = new RadioTrackList(suffix, category);
+            TrackLists.Add(list);
+            return list;
+        }
+    }
+
+    /// <summary>What a track list holds. The game picks from each kind by its own rules.</summary>
+    public enum RadioTrackCategory : byte
+    {
+        Adverts = 0,
+        Idents = 1,
+        Music = 2,
+        DjSolo = 5
+    }
+
+    /// <summary>A set of streams of one kind belonging to a station.</summary>
+    public sealed class RadioTrackList
+    {
+        public RadioTrackList(string suffix, RadioTrackCategory category)
+        {
+            Suffix = RadioDlcPackWriter.CheckName(suffix, nameof(suffix));
+            Category = category;
+        }
+
+        /// <summary>Added to the station's entry name to name the list, for example "music".</summary>
+        public string Suffix { get; }
+        public RadioTrackCategory Category { get; }
         public List<RadioStream> Streams { get; } = new List<RadioStream>();
     }
 
@@ -107,8 +143,11 @@ namespace Acrol.Gta5.Formats
         public void Write(Stream output)
         {
             if (Stations.Count == 0) throw new InvalidOperationException("The pack has no station.");
-            List<RadioStream> streams = Stations.SelectMany(s => s.Streams).ToList();
-            if (Stations.Any(s => s.Streams.Count == 0)) throw new InvalidOperationException("Every station needs at least one stream.");
+            List<RadioStream> streams = AllStreams().ToList();
+            if (Stations.Any(s => s.TrackLists.Count == 0) || Stations.SelectMany(s => s.TrackLists).Any(l => l.Streams.Count == 0))
+                throw new InvalidOperationException("Every station needs at least one track list, and every track list at least one stream.");
+            if (Stations.Any(s => s.TrackLists.Select(l => l.Suffix.ToLowerInvariant()).Distinct().Count() != s.TrackLists.Count))
+                throw new InvalidOperationException("Track list suffixes must be unique in a station.");
             if (streams.Select(s => s.Name.ToLowerInvariant()).Distinct().Count() != streams.Count) throw new InvalidOperationException("Stream names must be unique in a pack.");
 
             // Give every cue a text number.
@@ -139,7 +178,8 @@ namespace Acrol.Gta5.Formats
         }
 
         private string StreamSound(RadioStream s) => $"{WavePack}_{s.Name}";
-        private string TrackList(RadioStation s) => $"{s.EntryName}_music";
+        private static string TrackList(RadioStation s, RadioTrackList list) => $"{s.EntryName}_{list.Suffix}";
+        private IEnumerable<RadioStream> AllStreams() => Stations.SelectMany(s => s.TrackLists).SelectMany(l => l.Streams);
 
         /// <summary>Text numbers over time: the cue's number while it plays, "no track" otherwise.</summary>
         private static List<(int Ms, int Id)> Timeline(RadioStream stream, Dictionary<RadioCue, int> cueIds)
@@ -179,7 +219,7 @@ namespace Acrol.Gta5.Formats
                 using (var w = new BinaryWriter(ms))
                 {
                     w.Write(0x00002219u);
-                    w.Write(0xAAA809AAu);                       // flags, as in working add-on stations
+                    w.Write(s.Flags);
                     w.Write(s.WheelOrder);
                     w.Write(0u);
                     w.Write((ushort)1);
@@ -187,15 +227,16 @@ namespace Acrol.Gta5.Formats
                     Encoding.ASCII.GetBytes(s.SlotName, 0, s.SlotName.Length, name, 0);
                     w.Write(name);
                     w.Write((ushort)0);
-                    w.Write(1);                                 // number of track lists
-                    w.Write(Joaat.Hash(TrackList(s)));
+                    w.Write(s.TrackLists.Count);
+                    foreach (RadioTrackList list in s.TrackLists) w.Write(Joaat.Hash(TrackList(s, list)));
                     var item = new RelItem(s.EntryName, ms.ToArray());
-                    item.HashOffsets.Add(56);
+                    for (int i = 0; i < s.TrackLists.Count; i++) item.HashOffsets.Add(56 + 4 * i);
                     rel.Add(item);
                 }
             }
 
             foreach (RadioStation s in Stations)
+            foreach (RadioTrackList list in s.TrackLists)
             {
                 using (var ms = new MemoryStream())
                 using (var w = new BinaryWriter(ms))
@@ -203,20 +244,20 @@ namespace Acrol.Gta5.Formats
                     w.Write(0x00005F1Au);
                     w.Write(0xAAAAAAA0u);                       // flags
                     byte[] settings = new byte[60];             // as in working track lists
-                    settings[0] = 2;
+                    settings[0] = (byte)list.Category;
                     settings[9] = 10;
                     w.Write(settings);
-                    w.Write(s.Streams.Count);
-                    foreach (RadioStream stream in s.Streams)
+                    w.Write(list.Streams.Count);
+                    foreach (RadioStream stream in list.Streams)
                     {
                         w.Write(0u);
                         w.Write(Joaat.Hash(StreamSound(stream)));
                     }
-                    rel.Add(new RelItem(TrackList(s), ms.ToArray()));
+                    rel.Add(new RelItem(TrackList(s, list), ms.ToArray()));
                 }
             }
 
-            foreach (RadioStream stream in Stations.SelectMany(s => s.Streams))
+            foreach (RadioStream stream in AllStreams())
             {
                 List<(int Ms, int Id)> timeline = Timeline(stream, cueIds);
                 using (var ms = new MemoryStream())
@@ -241,7 +282,7 @@ namespace Acrol.Gta5.Formats
         private byte[] SoundData()
         {
             var rel = new RelWriter(RelWriter.SoundsVersion);
-            foreach (RadioStream stream in Stations.SelectMany(s => s.Streams))
+            foreach (RadioStream stream in AllStreams())
             {
                 string sound = StreamSound(stream);
                 string container = WavePack + "\\" + stream.Name.ToLowerInvariant();
