@@ -41,6 +41,36 @@ Observed in the reference pack, described in our own words.
 - **Track text:** the text-ID entry is a list of pairs: a position in the stream in milliseconds and a text ID. An ID of 1 appears between songs, where no title should show.
 - **Station names:** the display names in `global.gxt2` are keyed by hashes that include the hash of each station's settings entry.
 
+## Names and keys
+
+Worked out by hashing candidate names and comparing with the hashes in working files. Hashes are Joaat, case-insensitive.
+
+| Thing | Rule |
+|---|---|
+| Station list entry | Always named `radio_stations_dlc`. The game's own DLC packs each carry one under that name, so it is looked up per pack. |
+| Station entry | Free name, for example `radio_30_<something>`. |
+| Wheel slot | The 32-byte name inside the station settings. It must be a name the installed `hud.gfx` knows. The community HUD file lists `RADIO_30_COMMUNITYSLOT` to `RADIO_35_COMMUNITYSLOT`, `RADIO_49_COMMUNITYSLOT` to `RADIO_56_COMMUNITYSLOT`, and `RADIO_59_COMMUNITYSLOT`: fifteen slots. |
+| Station display name | `global.gxt2`, keyed by the slot name and by the station entry name. |
+| Wave pack | `dlc_<pack>\<file>` (backslash), `<file>` being the `.awc` name without extension. |
+| Wave (channel) identifier | Low 29 bits of the hash of `<file>_left` or `<file>_right`. Channels are stored in identifier order. |
+| Stream sound | `dlc_<pack>_<file>`; its two channel sounds are `dlc_<pack>_<file>_<file>_left` and `..._right`. |
+| Track title and artist | `trackid.gxt2`, keys `<number>S` (title) and `<number>A` (artist). |
+| Position of each title | Markers named `trackid` inside the `.awc`: a number (as a float) and a sample position. Number 1 means "no track". |
+| Text-ID entry in the radio data | In the game's own DLC it is named `RTT_` followed by the stream sound's hash as eight hex digits. The reference pack does not follow that rule and its titles still show, so the markers seem to be enough. We write both. |
+
+## Audio container layout (multi-channel IMA ADPCM)
+
+- Header, then per stream a first-chunk index, a stream entry and chunk entries. Stream 0 holds the format, data and seek chunks; each channel is a further stream; markers hang off a channel.
+- Data is cut into 512 KB blocks. A block starts with a 24-byte header per channel and a seek table, padded to 2,048 bytes. Then come 2,048-byte chunks, all of one channel, then all of the next.
+- A chunk is a 4-byte state (step index, predictor) and 4,088 samples at 4 bits each, low nibble first. With two channels a block holds 127 chunks per channel.
+- The data chunk size is stored in 28 bits, so one container holds at most 256 MB: about 2 hours 15 minutes of stereo at 32 kHz.
+
+## Our own writers
+
+- `acrol-gta5 spike-pack <folder>` builds a test station from generated tones with our own code: archive, audio container, sound data, radio data and text.
+- OpenRAGE 0.8.0 reads the result without errors (`verify`), lists the expected entries, and decodes the audio to the tones we generated, with left and right as intended.
+- Not yet tested in the game.
+
 ## Log
 
 - OpenRPF 0.3 ships `OpenRPF.asi` only, with no ASI loader, although its download page still describes a bundled one. With that file alone in the game folder the game boots normally and the plugin is never loaded.

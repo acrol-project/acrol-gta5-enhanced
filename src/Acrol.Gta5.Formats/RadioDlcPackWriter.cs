@@ -1,0 +1,382 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace Acrol.Gta5.Formats
+{
+    /// <summary>A stretch of a stream during which a track title and artist are shown.</summary>
+    public sealed class RadioCue
+    {
+        public RadioCue(int startMs, int endMs, string title, string artist)
+        {
+            if (startMs < 0 || endMs <= startMs) throw new ArgumentException("A cue must end after it starts.");
+            StartMs = startMs;
+            EndMs = endMs;
+            Title = title ?? throw new ArgumentNullException(nameof(title));
+            Artist = artist ?? throw new ArgumentNullException(nameof(artist));
+        }
+
+        public int StartMs { get; }
+        public int EndMs { get; }
+        public string Title { get; }
+        public string Artist { get; }
+    }
+
+    /// <summary>One pre-mixed stereo stream. The game plays it from start to end.</summary>
+    public sealed class RadioStream
+    {
+        public RadioStream(string name, int sampleRate, short[] left, short[] right)
+        {
+            Name = RadioDlcPackWriter.CheckName(name, nameof(name));
+            SampleRate = sampleRate;
+            Left = left ?? throw new ArgumentNullException(nameof(left));
+            Right = right ?? throw new ArgumentNullException(nameof(right));
+            if (left.Length != right.Length) throw new ArgumentException("Both channels must have the same length.");
+        }
+
+        public string Name { get; }
+        public int SampleRate { get; }
+        public short[] Left { get; }
+        public short[] Right { get; }
+        public List<RadioCue> Cues { get; } = new List<RadioCue>();
+        public int DurationMs => (int)(Left.LongLength * 1000 / SampleRate);
+    }
+
+    public sealed class RadioStation
+    {
+        public RadioStation(string entryName, string slotName, string displayName, int wheelOrder)
+        {
+            EntryName = RadioDlcPackWriter.CheckName(entryName, nameof(entryName));
+            SlotName = RadioDlcPackWriter.CheckName(slotName, nameof(slotName));
+            if (slotName.Length > 31) throw new ArgumentException("A slot name can have at most 31 characters.", nameof(slotName));
+            DisplayName = displayName ?? throw new ArgumentNullException(nameof(displayName));
+            WheelOrder = wheelOrder;
+        }
+
+        /// <summary>Name of the station's entry in the radio data. Unique across all loaded packs.</summary>
+        public string EntryName { get; }
+
+        /// <summary>Name the HUD file uses to place the station on the wheel and pick its icon.</summary>
+        public string SlotName { get; }
+
+        public string DisplayName { get; }
+        public int WheelOrder { get; }
+        public List<RadioStream> Streams { get; } = new List<RadioStream>();
+    }
+
+    /// <summary>
+    /// Builds a complete add-on radio pack (dlc.rpf) made of pre-mixed streams.
+    /// The layout follows what we observed in a working pack; see docs/native-findings.md.
+    /// </summary>
+    public sealed class RadioDlcPackWriter
+    {
+        private const string StationListName = "radio_stations_dlc";
+        private const uint StreamCategory = 0x45EB536F;   // sound category used by working radio streams
+        private const short PanLeft = 307;
+        private const short PanRight = 53;
+        private const int NoTrackId = 1;
+
+        private static readonly string[] Languages =
+        {
+            "american", "chinese", "chinesesimp", "french", "german", "italian", "japanese",
+            "korean", "mexican", "polish", "portuguese", "russian", "spanish"
+        };
+
+        private readonly string _pack;
+
+        public RadioDlcPackWriter(string packName)
+        {
+            _pack = CheckName(packName, nameof(packName)).ToLowerInvariant();
+        }
+
+        public List<RadioStation> Stations { get; } = new List<RadioStation>();
+
+        /// <summary>First number used for track text. Must not collide with numbers used by the game or other packs.</summary>
+        public int FirstTextId { get; set; } = 31000;
+
+        private string WavePack => "dlc_" + _pack;
+
+        public void WriteToFile(string path)
+        {
+            using (FileStream fs = File.Create(path)) Write(fs);
+        }
+
+        public void Write(Stream output)
+        {
+            if (Stations.Count == 0) throw new InvalidOperationException("The pack has no station.");
+            List<RadioStream> streams = Stations.SelectMany(s => s.Streams).ToList();
+            if (Stations.Any(s => s.Streams.Count == 0)) throw new InvalidOperationException("Every station needs at least one stream.");
+            if (streams.Select(s => s.Name.ToLowerInvariant()).Distinct().Count() != streams.Count) throw new InvalidOperationException("Stream names must be unique in a pack.");
+
+            // Give every cue a text number.
+            var cueIds = new Dictionary<RadioCue, int>();
+            int nextId = FirstTextId;
+            foreach (RadioCue cue in streams.SelectMany(s => s.Cues)) cueIds[cue] = nextId++;
+
+            var rpf = new Rpf7Writer();
+            rpf.AddFile("content.xml", Utf8(ContentXml()));
+            rpf.AddFile("setup2.xml", Utf8(SetupXml()));
+            rpf.AddFile("common/data/dlctext.meta", Utf8(TextMetaXml()));
+            rpf.AddFile($"x64/audio/{_pack}_game.dat151.rel", GameData(cueIds));
+            rpf.AddFile($"x64/audio/{_pack}_sounds.dat54.rel", SoundData());
+
+            foreach (RadioStream stream in streams)
+            {
+                var awc = new AwcStreamWriter(
+                    new[] { new AwcChannel(stream.Name + "_left", stream.Left), new AwcChannel(stream.Name + "_right", stream.Right) },
+                    stream.SampleRate,
+                    Timeline(stream, cueIds).Select(p => new AwcMarker("trackid", p.Id, (uint)((long)p.Ms * stream.SampleRate / 1000))));
+                rpf.AddFile($"x64/audio/sfx/{WavePack}/{stream.Name.ToLowerInvariant()}.awc", awc.ComputeLength(), awc.Write);
+            }
+
+            byte[] lang = LanguageArchive(cueIds);
+            foreach (string language in Languages) rpf.AddFile($"x64/data/lang/{language}dlc.rpf", lang);
+
+            rpf.Write(output);
+        }
+
+        private string StreamSound(RadioStream s) => $"{WavePack}_{s.Name}";
+        private string TrackList(RadioStation s) => $"{s.EntryName}_music";
+
+        /// <summary>Text numbers over time: the cue's number while it plays, "no track" otherwise.</summary>
+        private static List<(int Ms, int Id)> Timeline(RadioStream stream, Dictionary<RadioCue, int> cueIds)
+        {
+            var points = new List<(int Ms, int Id)>();
+            int position = 0;
+            foreach (RadioCue cue in stream.Cues.OrderBy(c => c.StartMs))
+            {
+                if (cue.StartMs < position) throw new InvalidOperationException($"Cues overlap in stream '{stream.Name}'.");
+                if (cue.StartMs > position || points.Count == 0 && cue.StartMs > 0) points.Add((position, NoTrackId));
+                points.Add((cue.StartMs, cueIds[cue]));
+                position = cue.EndMs;
+            }
+            if (position < stream.DurationMs || points.Count == 0) points.Add((position, NoTrackId));
+            return points;
+        }
+
+        private byte[] GameData(Dictionary<RadioCue, int> cueIds)
+        {
+            var rel = new RelWriter(RelWriter.GameVersion);
+
+            // Station list: the game looks for this name in every pack it loads.
+            using (var ms = new MemoryStream())
+            using (var w = new BinaryWriter(ms))
+            {
+                w.Write(0x00000018u);
+                w.Write(Stations.Count);
+                foreach (RadioStation s in Stations) w.Write(Joaat.Hash(s.EntryName));
+                var item = new RelItem(StationListName, ms.ToArray());
+                for (int i = 0; i < Stations.Count; i++) item.HashOffsets.Add(8 + 4 * i);
+                rel.Add(item);
+            }
+
+            foreach (RadioStation s in Stations)
+            {
+                using (var ms = new MemoryStream())
+                using (var w = new BinaryWriter(ms))
+                {
+                    w.Write(0x00002219u);
+                    w.Write(0xAAA809AAu);                       // flags, as in working add-on stations
+                    w.Write(s.WheelOrder);
+                    w.Write(0u);
+                    w.Write((ushort)1);
+                    byte[] name = new byte[32];
+                    Encoding.ASCII.GetBytes(s.SlotName, 0, s.SlotName.Length, name, 0);
+                    w.Write(name);
+                    w.Write((ushort)0);
+                    w.Write(1);                                 // number of track lists
+                    w.Write(Joaat.Hash(TrackList(s)));
+                    var item = new RelItem(s.EntryName, ms.ToArray());
+                    item.HashOffsets.Add(56);
+                    rel.Add(item);
+                }
+            }
+
+            foreach (RadioStation s in Stations)
+            {
+                using (var ms = new MemoryStream())
+                using (var w = new BinaryWriter(ms))
+                {
+                    w.Write(0x00005F1Au);
+                    w.Write(0xAAAAAAA0u);                       // flags
+                    byte[] settings = new byte[60];             // as in working track lists
+                    settings[0] = 2;
+                    settings[9] = 10;
+                    w.Write(settings);
+                    w.Write(s.Streams.Count);
+                    foreach (RadioStream stream in s.Streams)
+                    {
+                        w.Write(0u);
+                        w.Write(Joaat.Hash(StreamSound(stream)));
+                    }
+                    rel.Add(new RelItem(TrackList(s), ms.ToArray()));
+                }
+            }
+
+            foreach (RadioStream stream in Stations.SelectMany(s => s.Streams))
+            {
+                List<(int Ms, int Id)> timeline = Timeline(stream, cueIds);
+                using (var ms = new MemoryStream())
+                using (var w = new BinaryWriter(ms))
+                {
+                    w.Write(0x00003372u);
+                    w.Write(timeline.Count);
+                    foreach ((int pointMs, int id) in timeline)
+                    {
+                        w.Write(pointMs);
+                        w.Write(id);
+                    }
+                    // The game's own data names this entry after the hash of the stream's sound.
+                    string name = "rtt_" + Joaat.Hash(StreamSound(stream)).ToString("X8", CultureInfo.InvariantCulture);
+                    rel.Add(new RelItem(name, ms.ToArray()));
+                }
+            }
+
+            return rel.ToArray();
+        }
+
+        private byte[] SoundData()
+        {
+            var rel = new RelWriter(RelWriter.SoundsVersion);
+            foreach (RadioStream stream in Stations.SelectMany(s => s.Streams))
+            {
+                string sound = StreamSound(stream);
+                string container = WavePack + "\\" + stream.Name.ToLowerInvariant();
+                string left = $"{sound}_{stream.Name}_left";
+                string right = $"{sound}_{stream.Name}_right";
+                rel.AddPackName(container);
+
+                using (var ms = new MemoryStream())
+                using (var w = new BinaryWriter(ms))
+                {
+                    w.Write((byte)0x08);                        // streaming sound
+                    w.Write(0x0180C001u);                       // which optional fields follow
+                    w.Write(0xAA90AAAAu);                       // flags
+                    w.Write((short)0);                          // doppler factor
+                    w.Write(StreamCategory);
+                    w.Write((byte)0);                           // speaker mask
+                    w.Write((byte)1);                           // effect route
+                    w.Write(stream.DurationMs);
+                    w.Write((byte)2);
+                    w.Write(Joaat.Hash(left));
+                    w.Write(Joaat.Hash(right));
+                    var item = new RelItem(sound, ms.ToArray());
+                    item.HashOffsets.Add(22);
+                    item.HashOffsets.Add(26);
+                    rel.Add(item);
+                }
+
+                rel.Add(SimpleSound(left, PanLeft, container, stream.Name + "_left"));
+                rel.Add(SimpleSound(right, PanRight, container, stream.Name + "_right"));
+            }
+            return rel.ToArray();
+        }
+
+        private static RelItem SimpleSound(string name, short pan, string container, string wave)
+        {
+            using (var ms = new MemoryStream())
+            using (var w = new BinaryWriter(ms))
+            {
+                w.Write((byte)0x0C);                            // simple sound
+                w.Write(0x00800040u);                           // which optional fields follow
+                w.Write(pan);
+                w.Write((byte)0);                               // speaker mask
+                w.Write(Joaat.Hash(container));
+                w.Write(AwcStreamWriter.WaveId(wave));
+                w.Write((byte)0);                               // wave slot
+                var item = new RelItem(name, ms.ToArray());
+                item.PackOffsets.Add(8);
+                return item;
+            }
+        }
+
+        private byte[] LanguageArchive(Dictionary<RadioCue, int> cueIds)
+        {
+            var global = new Gxt2Writer();
+            foreach (RadioStation s in Stations)
+            {
+                global.Add(s.SlotName, s.DisplayName);
+                global.Add(s.EntryName, s.DisplayName);
+            }
+
+            var tracks = new Gxt2Writer();
+            foreach (KeyValuePair<RadioCue, int> cue in cueIds)
+            {
+                string id = cue.Value.ToString(CultureInfo.InvariantCulture);
+                tracks.Add(id + "S", cue.Key.Title);
+                tracks.Add(id + "A", cue.Key.Artist);
+            }
+
+            var rpf = new Rpf7Writer();
+            rpf.AddFile("global.gxt2", global.ToArray());
+            rpf.AddFile("trackid.gxt2", tracks.ToArray());
+            return rpf.ToArray();
+        }
+
+        private string ContentXml()
+        {
+            string[] files =
+            {
+                $"{_pack}:/common/data/dlctext.meta|TEXTFILE_METAFILE|true",
+                $"{_pack}:/%PLATFORM%/audio/{_pack}_game.dat|AUDIO_GAMEDATA|false",
+                $"{_pack}:/%PLATFORM%/audio/{_pack}_sounds.dat|AUDIO_SOUNDDATA|false",
+                $"{_pack}:/%PLATFORM%/audio/sfx/{WavePack}|AUDIO_WAVEPACK|false"
+            };
+            var sb = new StringBuilder();
+            sb.Append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<CDataFileMgr__ContentsOfDataFileXml>\n  <disabledFiles />\n  <includedXmlFiles />\n  <dataFiles>\n");
+            foreach (string f in files)
+            {
+                string[] p = f.Split('|');
+                sb.Append("    <Item>\n")
+                  .Append($"      <filename>{p[0]}</filename>\n")
+                  .Append($"      <fileType>{p[1]}</fileType>\n")
+                  .Append("      <overlay value=\"false\" />\n      <disabled value=\"true\" />\n")
+                  .Append($"      <persistent value=\"{p[2]}\" />\n")
+                  .Append("    </Item>\n");
+            }
+            sb.Append("  </dataFiles>\n  <contentChangeSets>\n    <Item>\n")
+              .Append($"      <changeSetName>{ChangeSet}</changeSetName>\n      <filesToEnable>\n");
+            foreach (string f in files) sb.Append($"        <Item>{f.Split('|')[0]}</Item>\n");
+            sb.Append("      </filesToEnable>\n    </Item>\n  </contentChangeSets>\n  <patchFiles />\n</CDataFileMgr__ContentsOfDataFileXml>\n");
+            return sb.ToString();
+        }
+
+        private string ChangeSet => _pack.ToUpperInvariant() + "_AUTOGEN";
+
+        private string SetupXml()
+        {
+            return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<SSetupData>\n"
+                + $"  <deviceName>{_pack}</deviceName>\n"
+                + "  <datFile>content.xml</datFile>\n"
+                + "  <timeStamp>01/01/2026 00:00:00</timeStamp>\n"
+                + $"  <nameHash>{_pack}</nameHash>\n"
+                + "  <contentChangeSets />\n  <contentChangeSetGroups>\n    <Item>\n      <NameHash>GROUP_STARTUP</NameHash>\n      <ContentChangeSets>\n"
+                + $"        <Item>{ChangeSet}</Item>\n"
+                + "      </ContentChangeSets>\n    </Item>\n  </contentChangeSetGroups>\n  <startupScript />\n  <scriptCallstackSize value=\"0\" />\n"
+                + "  <type>EXTRACONTENT_COMPAT_PACK</type>\n  <order value=\"50\" />\n  <minorOrder value=\"0\" />\n  <isLevelPack value=\"false\" />\n"
+                + "  <dependencyPackHash />\n  <requiredVersion />\n  <subPackCount value=\"0\" />\n</SSetupData>\n";
+        }
+
+        private static string TextMetaXml()
+        {
+            return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<CExtraTextMetaFile>\n  <hasGlobalTextFile value=\"true\" />\n"
+                + "  <hasAdditionalText value=\"true\" />\n  <isTitleUpdate value=\"false\" />\n</CExtraTextMetaFile>\n";
+        }
+
+        private static byte[] Utf8(string text) => new UTF8Encoding(false).GetBytes(text);
+
+        internal static string CheckName(string name, string parameter)
+        {
+            if (string.IsNullOrEmpty(name)) throw new ArgumentException("A name is required.", parameter);
+            foreach (char c in name)
+            {
+                bool ok = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_';
+                if (!ok) throw new ArgumentException($"'{name}' can only contain letters, digits and underscores.", parameter);
+            }
+            return name;
+        }
+    }
+}

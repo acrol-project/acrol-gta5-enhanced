@@ -3,6 +3,10 @@
 var version = Assembly.GetExecutingAssembly()
     .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
+if (args.Length > 0 && args[0] == "spike-pack")
+    return Acrol.Gta5.Cli.SpikePack.Run(args[1..]);
+
 Console.WriteLine($"acrol-gta5 {version} (GTA V Enhanced backend)");
-Console.WriteLine("No commands are implemented yet.");
+Console.WriteLine("Commands:");
+Console.WriteLine("  spike-pack <output-folder>   Build a small test station from generated tones (temporary).");
 return 0;
