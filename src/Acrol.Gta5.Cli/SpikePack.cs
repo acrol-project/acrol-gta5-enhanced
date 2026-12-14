@@ -44,7 +44,14 @@ internal static class SpikePack
         }
 
         var radioStream = new RadioStream("acrol_test_1", Rate, left.ToArray(), right.ToArray());
-        foreach (var (start, end, title) in stream) radioStream.Cues.Add(new RadioCue(start, end, title, "ACROL Synthetic"));
+        // Each track puts its text in a different table, to learn which one the game reads for an add-on pack.
+        var placements = new[] { RadioCueText.Both, RadioCueText.TrackTable, RadioCueText.GlobalTable };
+        string[] artists = { "Both tables", "Track table only", "Global table only" };
+        for (int i = 0; i < stream.Count; i++)
+        {
+            var (start, end, title) = stream[i];
+            radioStream.Cues.Add(new RadioCue(start, end, title, artists[i]) { Text = placements[i] });
+        }
 
         var station = new RadioStation("radio_49_acrol_test", "RADIO_49_COMMUNITYSLOT", "ACROL Test FM", wheelOrder: 22600);
         station.Streams.Add(radioStream);

@@ -7,6 +7,16 @@ using System.Text;
 
 namespace Acrol.Gta5.Formats
 {
+    [Flags]
+    public enum RadioCueText
+    {
+        /// <summary>The pack's own trackid.gxt2.</summary>
+        TrackTable = 1,
+        /// <summary>The pack's global.gxt2.</summary>
+        GlobalTable = 2,
+        Both = TrackTable | GlobalTable
+    }
+
     /// <summary>A stretch of a stream during which a track title and artist are shown.</summary>
     public sealed class RadioCue
     {
@@ -23,6 +33,9 @@ namespace Acrol.Gta5.Formats
         public int EndMs { get; }
         public string Title { get; }
         public string Artist { get; }
+
+        /// <summary>Which text tables receive the title and artist. Exists to test what the game reads.</summary>
+        public RadioCueText Text { get; set; } = RadioCueText.Both;
     }
 
     /// <summary>One pre-mixed stereo stream. The game plays it from start to end.</summary>
@@ -306,8 +319,16 @@ namespace Acrol.Gta5.Formats
             foreach (KeyValuePair<RadioCue, int> cue in cueIds)
             {
                 string id = cue.Value.ToString(CultureInfo.InvariantCulture);
-                tracks.Add(id + "S", cue.Key.Title);
-                tracks.Add(id + "A", cue.Key.Artist);
+                if ((cue.Key.Text & RadioCueText.TrackTable) != 0)
+                {
+                    tracks.Add(id + "S", cue.Key.Title);
+                    tracks.Add(id + "A", cue.Key.Artist);
+                }
+                if ((cue.Key.Text & RadioCueText.GlobalTable) != 0)
+                {
+                    global.Add(id + "S", cue.Key.Title);
+                    global.Add(id + "A", cue.Key.Artist);
+                }
             }
 
             var rpf = new Rpf7Writer();
