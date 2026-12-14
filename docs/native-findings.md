@@ -100,7 +100,12 @@ Fourth game test: six stations, each changing one thing from the scheduled contr
 
 - A base-game station keeps its DJ lines in bank files next to the songs: `intro` (69 short clips for a station of about 38 songs), `general` (43), `time` and `to`. These are not streams: one file holds many separate named clips (container flags `0xFF0A`).
 - Idents are two-channel streams; DJ solo clips are one-channel streams. Ours are all two-channel and work.
-- How the game picks a line from `intro` for a given song, and how that ties to the `dj` markers, is not worked out. It needs a second kind of audio container from our writer and probably entries in a data file we have not looked at.
+- **Clip names follow the song.** In the `intro` bank a clip is named `<song file name>_01`, `_02`, ...; in `general` it is `general_NN`; in `time`, `morning_NN` and `evening_NN`; in `to`, `to_ad_NN` and `to_news_NN`. Clip identifiers are the low 29 bits of the name's hash.
+- **Bank clips are plain MP3 frames** (codec 7) with a 24-byte format chunk, a seek table and one further small chunk. Unlike the song streams, their data is readable as stored.
+- **DJ lines go through the game's speech system.** The base speech table (`speech2.dat4.rel`) names the four banks of each station and has voices called `DJ_<station>_INTRO`, `_GENERAL`, `_TIME` and `_TO`.
+- **Speech table layout** (type 4): one-byte entries are voices; eight-byte entries are banks (a type byte, three bytes, the bank path's hash); three-byte entries are one per voice-and-context pair: number of variations, then the bank's position in the name table as 16 bits. For the classic rock intro bank there are 35 such entries totalling 69 variations, matching its 69 clips. The file ends with a table of the positions of the bank hashes.
+- **Not worked out: how a voice and a context combine into the key of a three-byte entry.** No combination we tried of the two names or their hashes reproduces a known key. Without it we cannot write a speech table for our own DJ.
+- A community add-on station is reported to include working DJ speech (song introductions, time of day, lead-ins to news). Its pack would contain a small speech table with names we can guess, which is the most promising way to find the rule.
 
 ## Our own writers
 
