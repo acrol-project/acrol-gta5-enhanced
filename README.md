@@ -25,6 +25,12 @@ You install these yourself. ACROL does not bundle them:
 
 More prerequisites may be added as development progresses.
 
+## Roadmap
+
+- **First version:** stations with music, idents, adverts and DJ clips **between** songs, with title and artist on screen.
+- **Later:** DJ talking **over** the start and end of songs. The data can be written, but the game has not played it in our tests. See [docs/native-findings.md](docs/native-findings.md).
+- **Later:** custom wheel logos, automatic registration, character reactions to the music.
+
 ## Building
 
 ```

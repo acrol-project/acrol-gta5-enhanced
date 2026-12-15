@@ -21,7 +21,7 @@ What we have observed ourselves, in our own words. Each entry states the game bu
 | Does an add-on station appear on the wheel and play music? | Yes, for the reference pack and for a pack built by our own code, with track title and artist. | 1.0.1158.16 |
 | Which audio codec and sample rate does the game accept in our pack? | At least IMA ADPCM at 32 kHz, as a two-channel multi-channel stream in 512 KB blocks. Other codecs and rates are not tested. | 1.0.1158.16 |
 | Does an unencrypted archive load? | Yes for a root archive: the `mods` copy of `update.rpf` carries the `OPEN` marker in its header and loads. The reference pack itself carries the same marker value as the original `update.rpf`, so an unencrypted DLC pack is not tested yet. | 1.0.1158.16 |
-| Do DJ talk-over, ads and idents work for an add-on station? | They play, but in the reference pack they are baked into one long pre-mixed stream per track list. The game choosing separate DJ, ad and ident clips for an add-on station is not tested. | 1.0.1158.16 |
+| Do DJ talk-over, ads and idents work for an add-on station? | Ads, idents and DJ clips between songs: yes, as separate files chosen by the game. DJ lines over songs: not achieved, parked (see below). | 1.0.1158.16 |
 | How many wheel slots are there, and how do icons attach? | Six add-on stations coexist with the stock ones. Icons and wheel layout come from replacement `hud.gfx` and `hud.ytd` files, not from the pack. Each station's settings carry a slot name of the form `RADIO_30_COMMUNITYSLOT`. The maximum is not known. | 1.0.1158.16 |
 | Do engine state, muffling and NPC playback behave as for stock stations? | Engine cut-off and muffling: yes. NPC playback: not checked. | 1.0.1158.16 |
 | Is there a lighter registration path than a full copy of `update.rpf`? | Open. Registration needed one line in `dlclist.xml`, which made a 3 GB copy of `update.rpf` in `mods`. | 1.0.1158.16 |
@@ -96,7 +96,7 @@ Fourth game test: six stations, each changing one thing from the scheduled contr
 - **Scheduled stations at 48 kHz** behave like those at 32 kHz.
 - Six of our stations plus six from the reference pack coexisted without a crash, silence or missing wheel entry.
 
-### DJ lines over songs (written, not heard in the game yet)
+### DJ lines over songs (parked: never heard in the game)
 
 - A base-game station keeps its DJ lines in bank files next to the songs: `intro` (69 short clips for a station of about 38 songs), `general` (43), `time` and `to`. These are not streams: one file holds many separate named clips (container flags `0xFF0A`).
 - Idents are two-channel streams; DJ solo clips are one-channel streams. Ours are all two-channel and work.
@@ -121,7 +121,15 @@ Fourth game test: six stations, each changing one thing from the scheduled contr
 - **Our clip banks were marked as encrypted but are not.** Up to then we wrote container flags `0xFF03`, copied from the community DJ station. In the game's own banks we sampled, flags `0xFF0A` and `0xFF0B` go with encrypted clips and `0xFF01` with clips in the clear. OpenRAGE decrypted our clips into noise because of that bit; read without decryption they match the recordings. We now write `0xFF01`, and both OpenRAGE and a separate decoder return the recorded lines. The community station has the same mismatch, and it was made for the older edition of the game, so it is no proof that Enhanced accepts it.
 - This does not explain by itself why the base-game voice was heard rather than silence or noise. Not known: whether the game looks in the base table first, or does not use our table at all.
 - **First four bytes of the data block** grow with each official release, so they are probably a build number. Ours was lower than that of every official speech table made since the DJ clip lengths exist. Speech tables now carry the value of an official pack with DJ lines. No proof that the game checks it: two older official tables have lower values.
-- **Next test pack, not tested yet.** Same replacement of the classic rock DJ, with corrected clips and build number, and stations K (our songs), L (base-game songs) and M (our songs, base-game DJ clips), all with the community DJ station's flags.
+- **Fourth game test: our voice was not heard on any station.** The pack had corrected clips and build number, replaced the classic rock DJ, and carried stations K (our songs), L (base-game songs) and M (our songs, base-game DJ clips), all with the community DJ station's flags. The loader log shows that pack loaded. The clip fault was real but was not the only cause.
+
+**Decision: parked.** Four test rounds without one line heard. DJ clips play between songs instead, which works. What is known when someone picks this up again:
+
+- Works: the key rule, table layout and clip banks read back correctly and match the game's own data in shape.
+- Best remaining guess, not proven: the game does not use an add-on pack's speech table for radio DJs on this build, or looks at it only under a condition we have not found. It would explain both the silent stations and the unchanged classic rock DJ.
+- Not tried: a community station with a talking DJ installed unchanged on this build. If its DJ is silent too, the limit is in the game and not in our files. This is the cheapest next test.
+- Not tried: compressed clips (codec 7) as in the game's own banks; a speech table in a copy of a base-game archive instead of an add-on pack.
+- The writers stay in the code, with their tests: `SpeechTable`, `AwcBankWriter`, `RadioStation.DjLines`.
 
 ## Our own writers
 
