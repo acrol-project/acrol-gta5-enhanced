@@ -96,7 +96,7 @@ Fourth game test: six stations, each changing one thing from the scheduled contr
 - **Scheduled stations at 48 kHz** behave like those at 32 kHz.
 - Six of our stations plus six from the reference pack coexisted without a crash, silence or missing wheel entry.
 
-### Stock DJ lines (not reproduced yet)
+### DJ lines over songs (written, not heard in the game yet)
 
 - A base-game station keeps its DJ lines in bank files next to the songs: `intro` (69 short clips for a station of about 38 songs), `general` (43), `time` and `to`. These are not streams: one file holds many separate named clips (container flags `0xFF0A`).
 - Idents are two-channel streams; DJ solo clips are one-channel streams. Ours are all two-channel and work.
@@ -113,7 +113,11 @@ Fourth game test: six stations, each changing one thing from the scheduled contr
 - **First game test: no DJ voice.** Songs, idents, adverts and news played on both test stations, but no line was heard over a song, with either set of station flags.
 - **What that test got wrong compared with working stations.** We then read the official add-on stations that have DJ lines (RADIO_34_DLC_HEI4_KULT, RADIO_37_MOTOMAMI) and the base-game ones. Their speech tables have the same structure as ours, and 28 official packs register `AUDIO_SPEECHDATA` the same way. Differences: (1) the entry name and the stored slot name are the same on every station; ours differed. (2) In 28 add-on songs no intro window starts at zero (0.12 s at the earliest, usually 4 to 5 s) and the outro window normally closes before the song ends; ours touched both ends. (3) Their songs are far longer than our 45 s.
 - The game's executable contains the texts `DJ_%s_%s` and `%X_VD`, which agrees with the voice and key rules above, and five DJ line kinds: intro, outro, general, time, to.
-- **Next test pack, not tested yet.** J: markers and song length corrected. K: J with matching names. L: K with base-game songs and our lines. M: K with our songs and base-game DJ clips.
+- **Second game test: still no DJ voice**, on any of four stations. J: markers and song length corrected. K: J with matching names. L: K with base-game songs and our lines. M: K with our songs and base-game DJ clips. So none of markers, song length, names, song files or clip format is the only cause. Not established in that test: whether the DJ of a base-game station was heard talking over songs in the same session.
+- **Ruled out by comparison.** Station record layout, genre, track list settings and the per-track context value (always zero) agree with official DJ stations. Types, order and options in `content.xml` agree with the community DJ station, and its speech table and clip banks have the same structure as ours. The order of speech data and wave packs varies between official packs.
+- The game's code is encrypted on disk, so the condition that lets a DJ talk cannot be read from it. We do not work around that protection.
+- **A later pack can redefine lines.** Several official packs carry speech keys that already exist in the base table, pointing to their own banks.
+- **Next test pack, not tested yet.** It redefines every line of the base-game classic rock DJ (39 existing entries, plus four songs that have none) with our spoken test lines. Our voice heard there: table and clips work, and our stations are what is held back. The usual DJ heard: our table is not used. No DJ at all, while other base-game DJs talk: our clips are refused. Stations K and L return with the flags of the community DJ station (`0xAAA80A54`).
 
 ## Our own writers
 

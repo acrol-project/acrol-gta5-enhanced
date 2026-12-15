@@ -13,6 +13,12 @@ internal static class SpikePack
     /// <summary>Flags found on a base-game station that has separate music, ident and DJ lists.</summary>
     private const uint StockStationFlags = 0xAA800A54;
 
+    /// <summary>Flags found on a community station whose DJ talks over songs.</summary>
+    private const uint CommunityDjStationFlags = 0xAAA80A54;
+
+    /// <summary>Stored name of the base-game classic rock station.</summary>
+    private const string StockStation = "RADIO_01_CLASS_ROCK";
+
     /// <summary>Hashes of the two song lists of the base-game classic rock station.</summary>
     private static readonly uint[] StockMusicLists = { 0x4D40EE01, 0xDB4A0AC3 };
 
@@ -30,10 +36,11 @@ internal static class SpikePack
 
     public static int Run(string[] args)
     {
-        if (args.Length != 2)
+        if (args.Length != 3)
         {
-            Console.Error.WriteLine("Usage: acrol-gta5 spike-pack <output-folder> <dj-clip-folder>");
+            Console.Error.WriteLine("Usage: acrol-gta5 spike-pack <output-folder> <dj-clip-folder> <song-names.txt>");
             Console.Error.WriteLine("The clip folder holds 16-bit mono WAV files: song_1_01.wav, general_01.wav, morning_01.wav, evening_01.wav, to_ad_01.wav, to_news_01.wav, ...");
+            Console.Error.WriteLine("The text file lists the song file names of the base-game station whose DJ is replaced, one per line.");
             return 2;
         }
 
@@ -43,24 +50,26 @@ internal static class SpikePack
 
         var pack = new RadioDlcPackWriter(PackName);
 
-        // The first DJ test (45 s songs, windows touching both ends, entry and slot names different) stayed silent.
-        // J: the same, with song length and DJ windows shaped like the game's own songs.
-        pack.Stations.Add(WithDj("radio_53_acrol_j", "RADIO_53_COMMUNITYSLOT", "ACROL J Markers", 23000, "acrol_j", "J", args[1]));
+        // Two packs with correct-looking DJ lines stayed silent on our own stations. This one separates "the game does not
+        // use our speech table or clips" from "the game does not let a DJ talk on our stations".
 
-        // K: J with the same name for the entry and the slot, as on every station shipped with the game.
-        pack.Stations.Add(WithDj("RADIO_54_COMMUNITYSLOT", "RADIO_54_COMMUNITYSLOT", "ACROL K Names", 23100, "acrol_k", "K", args[1]));
+        // The base-game rock station, whose DJ is known to talk, gets our spoken lines for every song and situation.
+        // Heard there: table and clips work. Its usual DJ still heard: our table is not used. No DJ at all: our clips are refused.
+        var replaced = new RadioStation("replaced", StockStation, "", 0);
+        foreach (string song in File.ReadAllLines(args[2]).Select(x => x.Trim()).Where(x => x.Length > 0))
+            AddLines(replaced, RadioDjBank.Intro, song, args[1], "general");
+        AddCommonLines(replaced, args[1]);
+        pack.ReplacedDjLines.Add(StockStation, replaced.DjLines);
 
-        // L: K with the songs of a base-game station, so song markers are certainly right and only the DJ lines are ours.
+        // K and L as before, but with the station flags of a community station that has a talking DJ.
+        RadioStation k = WithDj("RADIO_54_COMMUNITYSLOT", "RADIO_54_COMMUNITYSLOT", "ACROL K Flags", 23100, "acrol_k", "K", args[1]);
+        k.Flags = CommunityDjStationFlags;
+        pack.Stations.Add(k);
+
         RadioStation l = WithDj("RADIO_55_COMMUNITYSLOT", "RADIO_55_COMMUNITYSLOT", "ACROL L Stock songs", 23200, "acrol_l", "L", args[1], ownSongs: false);
+        l.Flags = CommunityDjStationFlags;
         l.ExternalTrackLists.AddRange(StockMusicLists);
         pack.Stations.Add(l);
-
-        // M: K with DJ clips from a base-game bank, so the clips are certainly right and only the table is ours.
-        RadioStation m = Scheduled("RADIO_50_COMMUNITYSLOT", "RADIO_50_COMMUNITYSLOT", "ACROL M Stock DJ", 22700, "acrol_m", "M", rate: 48000, stockLikeDjWindows: true);
-        m.ExternalTrackLists.Add(StockAdvertsList);
-        m.ExternalDjLines.Add(new RadioExternalDjLines(RadioDjBank.General, "general", "RADIO_01_CLASS_ROCK\\GENERAL", Enumerable.Repeat(6000, 10).ToArray()));
-        pack.Stations.Add(m);
-
         pack.WriteToFile(path);
         Console.WriteLine($"Wrote {path} ({new FileInfo(path).Length:N0} bytes), {pack.Stations.Count} stations");
         return 0;
@@ -71,12 +80,17 @@ internal static class SpikePack
         RadioStation station = Scheduled(entry, slot, display, order, prefix, tag, rate: 48000, stockLikeDjWindows: true, ownSongs: ownSongs);
         station.ExternalTrackLists.Add(StockAdvertsList);
         for (int t = 1; ownSongs && t <= Titles.Length; t++) AddLines(station, RadioDjBank.Intro, $"{prefix}_song_{t}", clipFolder, $"song_{t}");
+        AddCommonLines(station, clipFolder);
+        return station;
+    }
+
+    private static void AddCommonLines(RadioStation station, string clipFolder)
+    {
         AddLines(station, RadioDjBank.General, "general", clipFolder, "general");
         AddLines(station, RadioDjBank.Time, "morning", clipFolder, "morning");
         AddLines(station, RadioDjBank.Time, "evening", clipFolder, "evening");
         AddLines(station, RadioDjBank.To, "to_ad", clipFolder, "to_ad");
         AddLines(station, RadioDjBank.To, "to_news", clipFolder, "to_news");
-        return station;
     }
 
     private static void AddLines(RadioStation station, RadioDjBank bank, string context, string folder, string filePrefix)

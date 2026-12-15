@@ -230,4 +230,21 @@ public class WriterTests
         pack.Stations.Add(station);
         Assert.Throws<InvalidOperationException>(() => pack.Write(new MemoryStream()));
     }
+
+    [Fact]
+    public void Lines_for_a_station_outside_the_pack_go_in_their_own_bank()
+    {
+        var station = new RadioStation("radio_49_unit", "RADIO_49_COMMUNITYSLOT", "Unit FM", 22600);
+        station.AddList("music", RadioTrackCategory.Music).Streams.Add(new RadioStream("unit_1", 32000, new short[9000], new short[9000]));
+        var pack = new RadioDlcPackWriter("unit");
+        pack.Stations.Add(station);
+        pack.ReplacedDjLines.Add("RADIO_99_OTHER", new List<RadioDjLine> { new RadioDjLine(RadioDjBank.Intro, "their_song", 48000, new short[4800]) });
+
+        using var ms = new MemoryStream();
+        pack.Write(ms);
+        byte[] b = ms.ToArray();
+        string names = Encoding.ASCII.GetString(b, 16 + (int)U32(b, 4) * 16, (int)U32(b, 8));
+        Assert.Contains("unit_speech.dat4.rel", names);
+        Assert.Contains("replaced_radio_99_other_intro.awc", names);
+    }
 }

@@ -201,6 +201,12 @@ namespace Acrol.Gta5.Formats
 
         public List<RadioStation> Stations { get; } = new List<RadioStation>();
 
+        /// <summary>
+        /// Lines that replace those of a station outside this pack, by that station's stored name. The speech table
+        /// of a later pack can redefine lines, as several of the game's own packs do. The game's files stay untouched.
+        /// </summary>
+        public Dictionary<string, List<RadioDjLine>> ReplacedDjLines { get; } = new Dictionary<string, List<RadioDjLine>>();
+
         /// <summary>First number used for track text. Must not collide with numbers used by the game or other packs.</summary>
         public int FirstTextId { get; set; } = 31000;
 
@@ -255,25 +261,27 @@ namespace Acrol.Gta5.Formats
             rpf.Write(output);
         }
 
-        private bool HasDjLines => Stations.Any(s => s.DjLines.Count > 0 || s.ExternalDjLines.Count > 0);
+        private bool HasDjLines => ReplacedDjLines.Count > 0 || Stations.Any(s => s.DjLines.Count > 0 || s.ExternalDjLines.Count > 0);
 
         /// <summary>Adds one bank of clips per station and kind of line, and the speech table that describes them.</summary>
         private void AddDjSpeech(Rpf7Writer rpf)
         {
             var table = new SpeechTable();
-            foreach (RadioStation s in Stations)
-            foreach (IGrouping<RadioDjBank, RadioDjLine> bank in s.DjLines.GroupBy(l => l.Bank))
+            // The voice follows the name stored in the station's settings, as on base-game stations.
+            var sources = Stations.Select(s => (Voice: s.SlotName, File: s.EntryName, Lines: s.DjLines))
+                .Concat(ReplacedDjLines.Select(r => (Voice: CheckName(r.Key, nameof(ReplacedDjLines)), File: "replaced_" + r.Key, Lines: r.Value)));
+            foreach (var source in sources)
+            foreach (IGrouping<RadioDjBank, RadioDjLine> bank in source.Lines.GroupBy(l => l.Bank))
             {
                 string kind = bank.Key.ToString().ToLowerInvariant();
-                string file = $"{s.EntryName}_{kind}".ToLowerInvariant();
+                string file = $"{source.File}_{kind}".ToLowerInvariant();
                 var clips = new List<AwcClip>();
                 foreach (IGrouping<string, RadioDjLine> context in bank.GroupBy(l => l.Context))
                 {
                     List<RadioDjLine> lines = context.ToList();
                     for (int i = 0; i < lines.Count; i++)
                         clips.Add(new AwcClip($"{context.Key}_{i + 1:00}", lines[i].SampleRate, lines[i].Samples));
-                    // The voice follows the name stored in the station's settings, as on base-game stations.
-                    table.Add($"dj_{s.SlotName}_{kind}", context.Key, WavePack + "\\" + file, lines.Select(l => l.DurationMs).ToList());
+                    table.Add($"dj_{source.Voice}_{kind}", context.Key, WavePack + "\\" + file, lines.Select(l => l.DurationMs).ToList());
                 }
                 rpf.AddFile($"x64/audio/sfx/{WavePack}/{file}.awc", new AwcBankWriter(clips).ToArray());
             }
