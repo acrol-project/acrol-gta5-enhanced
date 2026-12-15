@@ -27,7 +27,12 @@ namespace Acrol.Gta5.Formats
     public sealed class AwcBankWriter
     {
         private const uint Magic = 0x54414441;     // "ADAT"
-        private const uint VersionAndFlags = 0xFF030001;
+
+        /// <summary>
+        /// Version 1, with a first-chunk index. The next flag bit (0xFF03) marks the clips as encrypted in the game's own
+        /// banks; ours are stored in the clear, so it must stay off or a reader decrypts them into noise.
+        /// </summary>
+        private const uint VersionAndFlags = 0xFF010001;
         private const int ChunksPerClip = 3;
         private const int FormatBytes = 24;
         private const int SamplesPerPeak = 4096;

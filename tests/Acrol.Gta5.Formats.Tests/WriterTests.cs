@@ -204,7 +204,7 @@ public class WriterTests
         });
         byte[] b = w.ToArray();
 
-        Assert.Equal(0xFF030001u, U32(b, 4));
+        Assert.Equal(0xFF010001u, U32(b, 4));                                 // not marked as encrypted
         Assert.Equal(2u, U32(b, 8));
         int table = 16 + 2 * 2;
         Assert.True((U32(b, table) & 0x1FFFFFFF) < (U32(b, table + 4) & 0x1FFFFFFF));

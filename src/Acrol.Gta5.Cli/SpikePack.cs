@@ -70,6 +70,13 @@ internal static class SpikePack
         l.Flags = CommunityDjStationFlags;
         l.ExternalTrackLists.AddRange(StockMusicLists);
         pack.Stations.Add(l);
+
+        // M: our songs with DJ clips from a base-game bank, so only the table is ours.
+        RadioStation m = Scheduled("RADIO_50_COMMUNITYSLOT", "RADIO_50_COMMUNITYSLOT", "ACROL M Stock DJ", 22700, "acrol_m", "M", rate: 48000, stockLikeDjWindows: true);
+        m.Flags = CommunityDjStationFlags;
+        m.ExternalTrackLists.Add(StockAdvertsList);
+        m.ExternalDjLines.Add(new RadioExternalDjLines(RadioDjBank.General, "general", "RADIO_01_CLASS_ROCK\\GENERAL", Enumerable.Repeat(6000, 10).ToArray()));
+        pack.Stations.Add(m);
         pack.WriteToFile(path);
         Console.WriteLine($"Wrote {path} ({new FileInfo(path).Length:N0} bytes), {pack.Stations.Count} stations");
         return 0;

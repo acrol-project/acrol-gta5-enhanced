@@ -36,8 +36,11 @@ namespace Acrol.Gta5.Formats
         public const uint SoundsVersion = 54;
         public const uint GameVersion = 151;
 
-        /// <summary>First four bytes of the data block, as found in working files. Their meaning is not known to us.</summary>
+        /// <summary>First four bytes of the data block. They grow with each official release, so probably a build number.</summary>
         private const uint DataPrefix = 0x0072B12C;
+
+        /// <summary>The same for speech data: the value of an official pack whose table holds radio DJ lines.</summary>
+        private const uint SpeechDataPrefix = 0x01FC72F5;
 
         private const int HeaderBytes = 8;
 
@@ -74,7 +77,7 @@ namespace Acrol.Gta5.Formats
             {
                 w.Write(_version);
                 w.Write(dataLength);
-                w.Write(DataPrefix);
+                w.Write(_version == SpeechVersion ? SpeechDataPrefix : DataPrefix);
                 foreach (RelItem item in _items) w.Write(item.Data);
 
                 byte[][] names = _packNames.Select(n => Encoding.ASCII.GetBytes(n + "\0")).ToArray();
