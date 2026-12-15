@@ -4,7 +4,7 @@ namespace Acrol.Gta5.Cli;
 
 /// <summary>
 /// Builds test stations from audio generated in code, to check our writers and learn how the game behaves.
-/// Each station changes one thing compared with station A. Temporary: it goes away once real station packs can be compiled.
+/// Station D is the control; the others each change something compared with it. Temporary: it goes away once real station packs can be compiled.
 /// </summary>
 internal static class SpikePack
 {
@@ -12,6 +12,9 @@ internal static class SpikePack
 
     /// <summary>Flags found on a base-game station that has separate music, ident and DJ lists.</summary>
     private const uint StockStationFlags = 0xAA800A54;
+
+    /// <summary>Flags of a community station that has DJ lines over its songs.</summary>
+    private const uint AddOnDjStationFlags = 0xAAA80A54;
 
     /// <summary>Hash of the 100-entry adverts list a base-game station refers to. Its name is not known to us.</summary>
     private const uint StockAdvertsList = 0xBFEE598E;
@@ -27,9 +30,10 @@ internal static class SpikePack
 
     public static int Run(string[] args)
     {
-        if (args.Length != 1)
+        if (args.Length != 2)
         {
-            Console.Error.WriteLine("Usage: acrol-gta5 spike-pack <output-folder>");
+            Console.Error.WriteLine("Usage: acrol-gta5 spike-pack <output-folder> <dj-clip-folder>");
+            Console.Error.WriteLine("The clip folder holds 16-bit mono WAV files: song_1_01.wav, general_01.wav, morning_01.wav, evening_01.wav, to_ad_01.wav, to_news_01.wav, ...");
             return 2;
         }
 
@@ -39,53 +43,72 @@ internal static class SpikePack
 
         var pack = new RadioDlcPackWriter(PackName);
 
-        // A: the control. One pre-mixed stream at 32 kHz, already seen working in the game.
-        var a = new RadioStation("radio_49_acrol_a", "RADIO_49_COMMUNITYSLOT", "ACROL A Premixed", 22600);
-        a.AddList("music", RadioTrackCategory.Music).Streams.Add(Premixed("acrol_a_mix", 32000, "A"));
-        pack.Stations.Add(a);
+        // D: the control, already seen working. Separate songs, idents and DJ clips, no DJ lines over songs.
+        pack.Stations.Add(Scheduled("radio_52_acrol_d", "RADIO_52_COMMUNITYSLOT", "ACROL D Scheduled", 22900, "acrol_d", "D", rate: 48000));
 
-        // D: the control for game-scheduled stations, already seen working. Separate songs, idents and DJ clips,
-        // with the flags of a base-game station. The stations below each change one thing compared with D.
-        pack.Stations.Add(Scheduled("radio_52_acrol_d", "RADIO_52_COMMUNITYSLOT", "ACROL D Scheduled", 22900, "acrol_d", "D"));
+        // J: D plus stock adverts, DJ windows on every song, and spoken lines for every kind of context.
+        pack.Stations.Add(WithDj("radio_53_acrol_j", "RADIO_53_COMMUNITYSLOT", "ACROL J DJ", 23000, "acrol_j", "J", StockStationFlags, args[1]));
 
-        // E: D plus the adverts list that base-game stations use. The adverts come from the player's own game.
-        RadioStation e = Scheduled("radio_53_acrol_e", "RADIO_53_COMMUNITYSLOT", "ACROL E Stock ads", 23000, "acrol_e", "E");
-        e.ExternalTrackLists.Add(StockAdvertsList);
-        pack.Stations.Add(e);
-
-        // F: D plus an adverts list of our own (a fast high trill).
-        pack.Stations.Add(Scheduled("radio_54_acrol_f", "RADIO_54_COMMUNITYSLOT", "ACROL F Own ads", 23100, "acrol_f", "F", ownAdverts: true));
-
-        // G: D with DJ talk-over windows marked on every song: the first and last six seconds.
-        pack.Stations.Add(Scheduled("radio_55_acrol_g", "RADIO_55_COMMUNITYSLOT", "ACROL G DJ windows", 23200, "acrol_g", "G", djWindowMs: 6000));
-
-        // H: D at 48 kHz.
-        pack.Stations.Add(Scheduled("radio_50_acrol_h", "RADIO_50_COMMUNITYSLOT", "ACROL H 48 kHz", 22700, "acrol_h", "H", rate: 48000));
+        // K: J with the station flags of a community station whose DJ is reported to talk over songs.
+        pack.Stations.Add(WithDj("radio_54_acrol_k", "RADIO_54_COMMUNITYSLOT", "ACROL K DJ alt flags", 23100, "acrol_k", "K", AddOnDjStationFlags, args[1]));
 
         pack.WriteToFile(path);
         Console.WriteLine($"Wrote {path} ({new FileInfo(path).Length:N0} bytes), {pack.Stations.Count} stations");
         return 0;
     }
 
-    private static RadioStream Premixed(string name, int rate, string tag)
+    private static RadioStation WithDj(string entry, string slot, string display, int order, string prefix, string tag, uint flags, string clipFolder)
     {
-        var audio = new Audio(rate);
-        var cues = new List<(int Start, int End, int Index)>();
-        audio.Ident();
-        for (int t = 0; t < Titles.Length; t++)
+        RadioStation station = Scheduled(entry, slot, display, order, prefix, tag, rate: 48000, djWindowMs: 12000, songSeconds: 45);
+        station.Flags = flags;
+        station.ExternalTrackLists.Add(StockAdvertsList);
+        for (int t = 1; t <= Titles.Length; t++) AddLines(station, RadioDjBank.Intro, $"{prefix}_song_{t}", clipFolder, $"song_{t}");
+        AddLines(station, RadioDjBank.General, "general", clipFolder, "general");
+        AddLines(station, RadioDjBank.Time, "morning", clipFolder, "morning");
+        AddLines(station, RadioDjBank.Time, "evening", clipFolder, "evening");
+        AddLines(station, RadioDjBank.To, "to_ad", clipFolder, "to_ad");
+        AddLines(station, RadioDjBank.To, "to_news", clipFolder, "to_news");
+        return station;
+    }
+
+    private static void AddLines(RadioStation station, RadioDjBank bank, string context, string folder, string filePrefix)
+    {
+        string[] files = Directory.GetFiles(folder, filePrefix + "_??.wav").OrderBy(f => f, StringComparer.Ordinal).ToArray();
+        if (files.Length == 0) throw new FileNotFoundException($"No {filePrefix}_NN.wav in {folder}.");
+        foreach (string file in files)
         {
-            int start = audio.Ms;
-            audio.Track(Scales[t], seconds: 30, noteMs: 250 + 60 * t);
-            cues.Add((start, audio.Ms, t));
-            audio.Ident();
+            (int rate, short[] samples) = ReadMonoWav(file);
+            station.DjLines.Add(new RadioDjLine(bank, context, rate, samples));
         }
-        RadioStream stream = audio.ToStream(name);
-        foreach (var (start, end, index) in cues) stream.Cues.Add(new RadioCue(start, end, $"{tag}: {Titles[index]}", "ACROL Synthetic"));
-        return stream;
+    }
+
+    private static (int Rate, short[] Samples) ReadMonoWav(string file)
+    {
+        byte[] b = File.ReadAllBytes(file);
+        int rate = 0;
+        for (int p = 12; p + 8 <= b.Length;)
+        {
+            string id = System.Text.Encoding.ASCII.GetString(b, p, 4);
+            int size = BitConverter.ToInt32(b, p + 4);
+            if (id == "fmt ")
+            {
+                if (BitConverter.ToInt16(b, p + 8) != 1 || BitConverter.ToInt16(b, p + 10) != 1 || BitConverter.ToInt16(b, p + 22) != 16)
+                    throw new InvalidDataException($"{file} must be 16-bit mono PCM.");
+                rate = BitConverter.ToInt32(b, p + 12);
+            }
+            else if (id == "data" && rate > 0)
+            {
+                var samples = new short[Math.Min(size, b.Length - p - 8) / 2];
+                Buffer.BlockCopy(b, p + 8, samples, 0, samples.Length * 2);
+                return (rate, samples);
+            }
+            p += 8 + size + (size & 1);
+        }
+        throw new InvalidDataException($"{file} is not a WAV file we can read.");
     }
 
     private static RadioStation Scheduled(string entry, string slot, string display, int order, string prefix, string tag,
-        int rate = 32000, int? djWindowMs = null, bool ownAdverts = false)
+        int rate = 32000, int? djWindowMs = null, int songSeconds = 30)
     {
         var station = new RadioStation(entry, slot, display, order) { Flags = StockStationFlags };
 
@@ -93,7 +116,7 @@ internal static class SpikePack
         for (int t = 0; t < Titles.Length; t++)
         {
             var audio = new Audio(rate);
-            audio.Track(Scales[t], seconds: 30, noteMs: 250 + 60 * t);
+            audio.Track(Scales[t], songSeconds, noteMs: 250 + 60 * t);
             RadioStream stream = audio.ToStream($"{prefix}_song_{t + 1}");
             stream.Cues.Add(new RadioCue(0, stream.DurationMs, $"{tag}: {Titles[t]}", "ACROL Synthetic"));
             if (djWindowMs is int window)
@@ -102,17 +125,6 @@ internal static class SpikePack
                 stream.DjOutroStartMs = stream.DurationMs - window;
             }
             music.Streams.Add(stream);
-        }
-
-        if (ownAdverts)
-        {
-            RadioTrackList adverts = station.AddList("adverts", RadioTrackCategory.Adverts);
-            for (int i = 1; i <= 2; i++)
-            {
-                var audio = new Audio(rate);
-                audio.Trill(seconds: 4 + 2 * i);
-                adverts.Streams.Add(audio.ToStream($"{prefix}_ad_{i}"));
-            }
         }
 
         // Idents: rising beeps, one to three groups so they can be told apart.
@@ -200,20 +212,6 @@ internal static class SpikePack
                     Both((short)(0.25 * envelope * wave * short.MaxValue));
                 }
                 Silence(120);
-            }
-            Silence(300);
-        }
-
-        /// <summary>A fast high trill, standing in for an advert.</summary>
-        public void Trill(int seconds)
-        {
-            Silence(300);
-            int samples = _rate * seconds;
-            for (int i = 0; i < samples; i++)
-            {
-                double freq = (i * 12 / _rate) % 2 == 0 ? 1568.0 : 1975.5;
-                double envelope = Math.Min(1.0, Math.Min(i, samples - i) / (0.05 * _rate));
-                Both((short)(0.25 * envelope * Math.Sin(2 * Math.PI * freq * i / _rate) * short.MaxValue));
             }
             Silence(300);
         }

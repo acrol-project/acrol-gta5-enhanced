@@ -32,6 +32,7 @@ namespace Acrol.Gta5.Formats
     /// </summary>
     public sealed class RelWriter
     {
+        public const uint SpeechVersion = 4;
         public const uint SoundsVersion = 54;
         public const uint GameVersion = 151;
 
@@ -88,8 +89,9 @@ namespace Acrol.Gta5.Formats
                 foreach (byte[] n in names) w.Write(n);
 
                 // Index order as found in working files: by the low byte of the hash, then by the hash.
+                // Speech data is the exception: by the hash alone.
                 w.Write(_items.Count);
-                foreach (RelItem item in _items.OrderBy(i => i.Hash & 0xFF).ThenBy(i => i.Hash))
+                foreach (RelItem item in _items.OrderBy(i => _version == SpeechVersion ? 0 : i.Hash & 0xFF).ThenBy(i => i.Hash))
                 {
                     w.Write(item.Hash);
                     w.Write(offsets[item]);

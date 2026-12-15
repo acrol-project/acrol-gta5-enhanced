@@ -51,6 +51,37 @@ namespace Acrol.Gta5.Formats
         public int? DjOutroStartMs { get; set; }
     }
 
+    /// <summary>What a DJ line is for. Each kind has its own voice and bank, as on base-game stations.</summary>
+    public enum RadioDjBank
+    {
+        /// <summary>Introduces a song. The context is the song's stream name.</summary>
+        Intro,
+        /// <summary>Fits anywhere. The context is "general".</summary>
+        General,
+        /// <summary>Time of day. The context is "morning" or "evening".</summary>
+        Time,
+        /// <summary>Announces what comes next. The context is "to_ad" or "to_news".</summary>
+        To
+    }
+
+    /// <summary>A mono clip the game may play over the start or end of a song.</summary>
+    public sealed class RadioDjLine
+    {
+        public RadioDjLine(RadioDjBank bank, string context, int sampleRate, short[] samples)
+        {
+            Bank = bank;
+            Context = RadioDlcPackWriter.CheckName(context, nameof(context)).ToLowerInvariant();
+            SampleRate = sampleRate;
+            Samples = samples ?? throw new ArgumentNullException(nameof(samples));
+        }
+
+        public RadioDjBank Bank { get; }
+        public string Context { get; }
+        public int SampleRate { get; }
+        public short[] Samples { get; }
+        public int DurationMs => (int)(Samples.LongLength * 1000 / SampleRate);
+    }
+
     public sealed class RadioStation
     {
         public RadioStation(string entryName, string slotName, string displayName, int wheelOrder)
@@ -78,6 +109,9 @@ namespace Acrol.Gta5.Formats
 
         /// <summary>Hashes of track lists defined outside this pack, for example a list shipped with the game.</summary>
         public List<uint> ExternalTrackLists { get; } = new List<uint>();
+
+        /// <summary>Lines the DJ speaks over songs that have DJ markers.</summary>
+        public List<RadioDjLine> DjLines { get; } = new List<RadioDjLine>();
 
         /// <summary>Adds a track list and returns it.</summary>
         public RadioTrackList AddList(string suffix, RadioTrackCategory category)
@@ -159,6 +193,11 @@ namespace Acrol.Gta5.Formats
                 throw new InvalidOperationException("Track list suffixes must be unique in a station.");
             if (streams.Select(s => s.Name.ToLowerInvariant()).Distinct().Count() != streams.Count) throw new InvalidOperationException("Stream names must be unique in a pack.");
 
+            foreach (RadioStation s in Stations)
+            foreach (RadioDjLine line in s.DjLines.Where(l => l.Bank == RadioDjBank.Intro))
+                if (!s.TrackLists.SelectMany(l => l.Streams).Any(x => string.Equals(x.Name, line.Context, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException($"Station '{s.EntryName}' has an intro line for '{line.Context}', which is not one of its songs.");
+
             // Give every cue a text number.
             var cueIds = new Dictionary<RadioCue, int>();
             int nextId = FirstTextId;
@@ -180,10 +219,37 @@ namespace Acrol.Gta5.Formats
                 rpf.AddFile($"x64/audio/sfx/{WavePack}/{stream.Name.ToLowerInvariant()}.awc", awc.ComputeLength(), awc.Write);
             }
 
+            if (HasDjLines) AddDjSpeech(rpf);
+
             byte[] lang = LanguageArchive(cueIds);
             foreach (string language in Languages) rpf.AddFile($"x64/data/lang/{language}dlc.rpf", lang);
 
             rpf.Write(output);
+        }
+
+        private bool HasDjLines => Stations.Any(s => s.DjLines.Count > 0);
+
+        /// <summary>Adds one bank of clips per station and kind of line, and the speech table that describes them.</summary>
+        private void AddDjSpeech(Rpf7Writer rpf)
+        {
+            var table = new SpeechTable();
+            foreach (RadioStation s in Stations)
+            foreach (IGrouping<RadioDjBank, RadioDjLine> bank in s.DjLines.GroupBy(l => l.Bank))
+            {
+                string kind = bank.Key.ToString().ToLowerInvariant();
+                string file = $"{s.EntryName}_{kind}".ToLowerInvariant();
+                var clips = new List<AwcClip>();
+                foreach (IGrouping<string, RadioDjLine> context in bank.GroupBy(l => l.Context))
+                {
+                    List<RadioDjLine> lines = context.ToList();
+                    for (int i = 0; i < lines.Count; i++)
+                        clips.Add(new AwcClip($"{context.Key}_{i + 1:00}", lines[i].SampleRate, lines[i].Samples));
+                    // The voice follows the name stored in the station's settings, as on base-game stations.
+                    table.Add($"dj_{s.SlotName}_{kind}", context.Key, WavePack + "\\" + file, lines.Select(l => l.DurationMs).ToList());
+                }
+                rpf.AddFile($"x64/audio/sfx/{WavePack}/{file}.awc", new AwcBankWriter(clips).ToArray());
+            }
+            rpf.AddFile($"x64/audio/{_pack}_speech.dat4.rel", table.ToArray());
         }
 
         private string StreamSound(RadioStream s) => $"{WavePack}_{s.Name}";
@@ -388,13 +454,14 @@ namespace Acrol.Gta5.Formats
 
         private string ContentXml()
         {
-            string[] files =
+            var files = new List<string>
             {
                 $"{_pack}:/common/data/dlctext.meta|TEXTFILE_METAFILE|true",
                 $"{_pack}:/%PLATFORM%/audio/{_pack}_game.dat|AUDIO_GAMEDATA|false",
                 $"{_pack}:/%PLATFORM%/audio/{_pack}_sounds.dat|AUDIO_SOUNDDATA|false",
                 $"{_pack}:/%PLATFORM%/audio/sfx/{WavePack}|AUDIO_WAVEPACK|false"
             };
+            if (HasDjLines) files.Insert(3, $"{_pack}:/%PLATFORM%/audio/{_pack}_speech.dat|AUDIO_SPEECHDATA|false");
             var sb = new StringBuilder();
             sb.Append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<CDataFileMgr__ContentsOfDataFileXml>\n  <disabledFiles />\n  <includedXmlFiles />\n  <dataFiles>\n");
             foreach (string f in files)

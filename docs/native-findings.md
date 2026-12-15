@@ -104,8 +104,13 @@ Fourth game test: six stations, each changing one thing from the scheduled contr
 - **Bank clips are plain MP3 frames** (codec 7) with a 24-byte format chunk, a seek table and one further small chunk. Unlike the song streams, their data is readable as stored.
 - **DJ lines go through the game's speech system.** The base speech table (`speech2.dat4.rel`) names the four banks of each station and has voices called `DJ_<station>_INTRO`, `_GENERAL`, `_TIME` and `_TO`.
 - **Speech table layout** (type 4): one-byte entries are voices; eight-byte entries are banks (a type byte, three bytes, the bank path's hash); three-byte entries are one per voice-and-context pair: number of variations, then the bank's position in the name table as 16 bits. For the classic rock intro bank there are 35 such entries totalling 69 variations, matching its 69 clips. The file ends with a table of the positions of the bank hashes.
-- **Not worked out: how a voice and a context combine into the key of a three-byte entry.** No combination we tried of the two names or their hashes reproduces a known key. Without it we cannot write a speech table for our own DJ.
-- A community add-on station is reported to include working DJ speech (song introductions, time of day, lead-ins to news). Its pack would contain a small speech table with names we can guess, which is the most promising way to find the rule.
+- **How a line is found.** Take the hash of the voice name and the hash of the context name, combine them with exclusive or, write the result in upper-case hexadecimal without leading zeros, and hash that text. The result is the key of the three-byte entry. Found by studying the speech table of a community station (Vice City FM by WildBrick142), then checked against the game's own table: all 15 general, time and "what comes next" keys we tested match, and so do the song introductions of the classic rock station.
+- **Clip lengths.** A second entry, named after the same text plus `_VD`, holds the hash of a third entry: the number of clips, then one byte per clip with its length in tenths of a second, rounded, plus one. Presumably this is how the game picks a line that fits the DJ markers.
+- **Contexts.** A song's context is the file name of its audio. The others seen on base-game stations are `general`, `morning`, `evening`, `to_ad` and `to_news`. The voice name contains the name stored in the station's settings, which for our stations is the wheel slot name (our reading; not confirmed in the game).
+- **Table order.** Unlike the other audio data files, a speech table's index is sorted by the hash alone.
+- **Registration.** An add-on pack lists its table in `content.xml` with the type `AUDIO_SPEECHDATA`.
+- The community station's four time-of-day keys do not follow the rule. We follow the game's own data.
+- **Not tested in the game yet.** Our writers now produce DJ banks (IMA ADPCM) and a speech table, and a test pack is built: station J uses base-game flags, station K the flags of the community station.
 
 ## Our own writers
 

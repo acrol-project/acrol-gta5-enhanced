@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using Acrol.Gta5.Formats;
 
 namespace Acrol.Gta5.Formats.Tests;
@@ -152,5 +152,82 @@ public class WriterTests
         Assert.Contains("unit_sounds.dat54.rel", names);
         Assert.Contains("unit_1.awc", names);
         Assert.Contains("americandlc.rpf", names);
+    }
+
+    [Fact]
+    public void Speech_key_combines_voice_and_context_without_leading_zeros()
+    {
+        uint mixed = Joaat.Hash("dj_unit_intro") ^ Joaat.Hash("song");
+        Assert.Equal(mixed.ToString("X"), SpeechTable.KeyName("DJ_UNIT_INTRO", "song"));
+
+        string shortKey = Enumerable.Range(0, 1000).Select(i => SpeechTable.KeyName("dj_unit_intro", "song_" + i)).First(k => k.Length < 8);
+        Assert.False(shortKey.StartsWith('0'));
+    }
+
+    [Fact]
+    public void Speech_table_links_context_to_bank_and_clip_lengths()
+    {
+        var table = new SpeechTable();
+        table.Add("dj_unit_intro", "song_a", "dlc_unit\\intro", new[] { 3000, 4120 });
+        table.Add("dj_unit_to", "to_ad", "dlc_unit\\to", new[] { 1500 });
+        byte[] b = table.ToArray();
+
+        Assert.Equal(4u, U32(b, 0));
+        int names = 8 + (int)U32(b, 4);
+        int index = names + 4 + (int)U32(b, names);
+        int count = (int)U32(b, index);
+        Assert.Equal(2 + 2 * 2 + 2 + 2, count);                             // lengths, contexts with links, voices, banks
+
+        var entries = Enumerable.Range(0, count).Select(i => index + 4 + 12 * i).ToList();
+        Assert.Equal(entries.Select(o => U32(b, o)).OrderBy(h => h), entries.Select(o => U32(b, o)));
+        byte[] Data(uint hash)
+        {
+            int o = entries.Single(x => U32(b, x) == hash);
+            return b.Skip(8 + (int)U32(b, o + 4)).Take((int)U32(b, o + 8)).ToArray();
+        }
+
+        string key = SpeechTable.KeyName("dj_unit_intro", "song_a");
+        Assert.Equal(new byte[] { 2, 0, 0 }, Data(Joaat.Hash(key)));
+        Assert.Equal(new byte[] { 2, 31, 42 }, Data(BitConverter.ToUInt32(Data(Joaat.Hash(key + "_VD")))));
+        Assert.Equal(new byte[] { 1, 1, 0 }, Data(Joaat.Hash(SpeechTable.KeyName("dj_unit_to", "to_ad"))));
+        Assert.Equal(new byte[] { 0 }, Data(Joaat.Hash("dj_unit_intro")));
+        Assert.Equal(Joaat.Hash("dlc_unit\\to"), BitConverter.ToUInt32(Data(Joaat.Hash("1")), 4));
+    }
+
+    [Fact]
+    public void Awc_bank_stores_each_clip_with_its_own_length()
+    {
+        var w = new AwcBankWriter(new[]
+        {
+            new AwcClip("general_01", 48000, new short[ImaAdpcm.SamplesPerChunk + 10]),
+            new AwcClip("general_02", 48000, new short[100])
+        });
+        byte[] b = w.ToArray();
+
+        Assert.Equal(0xFF030001u, U32(b, 4));
+        Assert.Equal(2u, U32(b, 8));
+        int table = 16 + 2 * 2;
+        Assert.True((U32(b, table) & 0x1FFFFFFF) < (U32(b, table + 4) & 0x1FFFFFFF));
+        for (int i = 0; i < 2; i++)
+        {
+            uint id = U32(b, table + 4 * i) & 0x1FFFFFFF;
+            int expected = id == AwcStreamWriter.WaveId("general_01") ? ImaAdpcm.SamplesPerChunk + 10 : 100;
+            ulong data = BitConverter.ToUInt64(b, table + 8 + 24 * i), format = BitConverter.ToUInt64(b, table + 16 + 24 * i);
+            Assert.Equal(0x55, (int)(data >> 56));
+            Assert.Equal(0xFA, (int)(format >> 56));
+            Assert.Equal(expected > 100 ? 2048 + 4 + 5 : 4 + 50, (int)((data >> 28) & 0xFFFFFFF));
+            Assert.Equal((uint)expected, U32(b, (int)(format & 0xFFFFFFF)));
+        }
+    }
+
+    [Fact]
+    public void Intro_line_for_an_unknown_song_is_refused()
+    {
+        var station = new RadioStation("radio_49_unit", "RADIO_49_COMMUNITYSLOT", "Unit FM", 22600);
+        station.AddList("music", RadioTrackCategory.Music).Streams.Add(new RadioStream("unit_1", 32000, new short[9000], new short[9000]));
+        station.DjLines.Add(new RadioDjLine(RadioDjBank.Intro, "unit_2", 48000, new short[4800]));
+        var pack = new RadioDlcPackWriter("unit");
+        pack.Stations.Add(station);
+        Assert.Throws<InvalidOperationException>(() => pack.Write(new MemoryStream()));
     }
 }

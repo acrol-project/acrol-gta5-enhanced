@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 
 var version = Assembly.GetExecutingAssembly()
     .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
@@ -8,5 +8,5 @@ if (args.Length > 0 && args[0] == "spike-pack")
 
 Console.WriteLine($"acrol-gta5 {version} (GTA V Enhanced backend)");
 Console.WriteLine("Commands:");
-Console.WriteLine("  spike-pack <output-folder>   Build a small test station from generated tones (temporary).");
+Console.WriteLine("  spike-pack <output-folder> <dj-clip-folder>   Build test stations from generated tones and your own DJ clips (temporary).");
 return 0;
