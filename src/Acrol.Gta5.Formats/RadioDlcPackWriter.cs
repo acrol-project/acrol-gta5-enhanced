@@ -44,11 +44,17 @@ namespace Acrol.Gta5.Formats
         public List<RadioCue> Cues { get; } = new List<RadioCue>();
         public int DurationMs => (int)(Left.LongLength * 1000 / SampleRate);
 
+        /// <summary>Start of the opening stretch a DJ may talk over. The game's own songs never start it at zero.</summary>
+        public int DjIntroStartMs { get; set; } = 1000;
+
         /// <summary>End of the opening stretch a DJ may talk over, counted from the start. Null: no DJ markers at the start.</summary>
         public int? DjIntroEndMs { get; set; }
 
         /// <summary>Start of the closing stretch a DJ may talk over. Null: no DJ markers at the end.</summary>
         public int? DjOutroStartMs { get; set; }
+
+        /// <summary>End of the closing stretch. Null: the end of the stream.</summary>
+        public int? DjOutroEndMs { get; set; }
     }
 
     /// <summary>What a DJ line is for. Each kind has its own voice and bank, as on base-game stations.</summary>
@@ -82,6 +88,25 @@ namespace Acrol.Gta5.Formats
         public int DurationMs => (int)(Samples.LongLength * 1000 / SampleRate);
     }
 
+    /// <summary>DJ lines that already exist in a bank outside this pack, for example one shipped with the game.</summary>
+    public sealed class RadioExternalDjLines
+    {
+        public RadioExternalDjLines(RadioDjBank bank, string context, string bankPath, IReadOnlyList<int> clipMs)
+        {
+            Bank = bank;
+            Context = RadioDlcPackWriter.CheckName(context, nameof(context)).ToLowerInvariant();
+            BankPath = bankPath ?? throw new ArgumentNullException(nameof(bankPath));
+            ClipMs = clipMs ?? throw new ArgumentNullException(nameof(clipMs));
+        }
+
+        public RadioDjBank Bank { get; }
+        public string Context { get; }
+
+        /// <summary>Wave pack, backslash, file name.</summary>
+        public string BankPath { get; }
+        public IReadOnlyList<int> ClipMs { get; }
+    }
+
     public sealed class RadioStation
     {
         public RadioStation(string entryName, string slotName, string displayName, int wheelOrder)
@@ -112,6 +137,9 @@ namespace Acrol.Gta5.Formats
 
         /// <summary>Lines the DJ speaks over songs that have DJ markers.</summary>
         public List<RadioDjLine> DjLines { get; } = new List<RadioDjLine>();
+
+        /// <summary>Lines taken from banks outside this pack.</summary>
+        public List<RadioExternalDjLines> ExternalDjLines { get; } = new List<RadioExternalDjLines>();
 
         /// <summary>Adds a track list and returns it.</summary>
         public RadioTrackList AddList(string suffix, RadioTrackCategory category)
@@ -227,7 +255,7 @@ namespace Acrol.Gta5.Formats
             rpf.Write(output);
         }
 
-        private bool HasDjLines => Stations.Any(s => s.DjLines.Count > 0);
+        private bool HasDjLines => Stations.Any(s => s.DjLines.Count > 0 || s.ExternalDjLines.Count > 0);
 
         /// <summary>Adds one bank of clips per station and kind of line, and the speech table that describes them.</summary>
         private void AddDjSpeech(Rpf7Writer rpf)
@@ -249,6 +277,9 @@ namespace Acrol.Gta5.Formats
                 }
                 rpf.AddFile($"x64/audio/sfx/{WavePack}/{file}.awc", new AwcBankWriter(clips).ToArray());
             }
+            foreach (RadioStation s in Stations)
+            foreach (RadioExternalDjLines lines in s.ExternalDjLines)
+                table.Add($"dj_{s.SlotName}_{lines.Bank.ToString().ToLowerInvariant()}", lines.Context, lines.BankPath, lines.ClipMs);
             rpf.AddFile($"x64/audio/{_pack}_speech.dat4.rel", table.ToArray());
         }
 
@@ -261,13 +292,13 @@ namespace Acrol.Gta5.Formats
             // Same marker and value names as the game's own songs.
             if (stream.DjIntroEndMs is int introEnd)
             {
-                markers.Add(AwcMarker.Word("dj", "intro_start", 0));
+                markers.Add(AwcMarker.Word("dj", "intro_start", At(stream.DjIntroStartMs)));
                 markers.Add(AwcMarker.Word("dj", "intro_end", At(introEnd)));
             }
             if (stream.DjOutroStartMs is int outroStart)
             {
                 markers.Add(AwcMarker.Word("dj", "outro_start", At(outroStart)));
-                markers.Add(AwcMarker.Word("dj", "outro_end", At(stream.DurationMs)));
+                markers.Add(AwcMarker.Word("dj", "outro_end", At(stream.DjOutroEndMs ?? stream.DurationMs)));
             }
             return markers;
         }
@@ -435,7 +466,7 @@ namespace Acrol.Gta5.Formats
             foreach (RadioStation s in Stations)
             {
                 global.Add(s.SlotName, s.DisplayName);
-                global.Add(s.EntryName, s.DisplayName);
+                if (!string.Equals(s.EntryName, s.SlotName, StringComparison.OrdinalIgnoreCase)) global.Add(s.EntryName, s.DisplayName);
             }
 
             // Track text goes in the global table. A pack's own trackid.gxt2 is ignored when another

@@ -110,7 +110,10 @@ Fourth game test: six stations, each changing one thing from the scheduled contr
 - **Table order.** Unlike the other audio data files, a speech table's index is sorted by the hash alone.
 - **Registration.** An add-on pack lists its table in `content.xml` with the type `AUDIO_SPEECHDATA`.
 - The community station's four time-of-day keys do not follow the rule. We follow the game's own data.
-- **Not tested in the game yet.** Our writers now produce DJ banks (IMA ADPCM) and a speech table, and a test pack is built: station J uses base-game flags, station K the flags of the community station.
+- **First game test: no DJ voice.** Songs, idents, adverts and news played on both test stations, but no line was heard over a song, with either set of station flags.
+- **What that test got wrong compared with working stations.** We then read the official add-on stations that have DJ lines (RADIO_34_DLC_HEI4_KULT, RADIO_37_MOTOMAMI) and the base-game ones. Their speech tables have the same structure as ours, and 28 official packs register `AUDIO_SPEECHDATA` the same way. Differences: (1) the entry name and the stored slot name are the same on every station; ours differed. (2) In 28 add-on songs no intro window starts at zero (0.12 s at the earliest, usually 4 to 5 s) and the outro window normally closes before the song ends; ours touched both ends. (3) Their songs are far longer than our 45 s.
+- The game's executable contains the texts `DJ_%s_%s` and `%X_VD`, which agrees with the voice and key rules above, and five DJ line kinds: intro, outro, general, time, to.
+- **Next test pack, not tested yet.** J: markers and song length corrected. K: J with matching names. L: K with base-game songs and our lines. M: K with our songs and base-game DJ clips.
 
 ## Our own writers
 

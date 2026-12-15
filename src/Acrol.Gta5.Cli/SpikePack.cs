@@ -4,7 +4,7 @@ namespace Acrol.Gta5.Cli;
 
 /// <summary>
 /// Builds test stations from audio generated in code, to check our writers and learn how the game behaves.
-/// Station D is the control; the others each change something compared with it. Temporary: it goes away once real station packs can be compiled.
+/// Each station changes one thing compared with another; see the comments below. Temporary: it goes away once real station packs can be compiled.
 /// </summary>
 internal static class SpikePack
 {
@@ -13,8 +13,8 @@ internal static class SpikePack
     /// <summary>Flags found on a base-game station that has separate music, ident and DJ lists.</summary>
     private const uint StockStationFlags = 0xAA800A54;
 
-    /// <summary>Flags of a community station that has DJ lines over its songs.</summary>
-    private const uint AddOnDjStationFlags = 0xAAA80A54;
+    /// <summary>Hashes of the two song lists of the base-game classic rock station.</summary>
+    private static readonly uint[] StockMusicLists = { 0x4D40EE01, 0xDB4A0AC3 };
 
     /// <summary>Hash of the 100-entry adverts list a base-game station refers to. Its name is not known to us.</summary>
     private const uint StockAdvertsList = 0xBFEE598E;
@@ -43,26 +43,34 @@ internal static class SpikePack
 
         var pack = new RadioDlcPackWriter(PackName);
 
-        // D: the control, already seen working. Separate songs, idents and DJ clips, no DJ lines over songs.
-        pack.Stations.Add(Scheduled("radio_52_acrol_d", "RADIO_52_COMMUNITYSLOT", "ACROL D Scheduled", 22900, "acrol_d", "D", rate: 48000));
+        // The first DJ test (45 s songs, windows touching both ends, entry and slot names different) stayed silent.
+        // J: the same, with song length and DJ windows shaped like the game's own songs.
+        pack.Stations.Add(WithDj("radio_53_acrol_j", "RADIO_53_COMMUNITYSLOT", "ACROL J Markers", 23000, "acrol_j", "J", args[1]));
 
-        // J: D plus stock adverts, DJ windows on every song, and spoken lines for every kind of context.
-        pack.Stations.Add(WithDj("radio_53_acrol_j", "RADIO_53_COMMUNITYSLOT", "ACROL J DJ", 23000, "acrol_j", "J", StockStationFlags, args[1]));
+        // K: J with the same name for the entry and the slot, as on every station shipped with the game.
+        pack.Stations.Add(WithDj("RADIO_54_COMMUNITYSLOT", "RADIO_54_COMMUNITYSLOT", "ACROL K Names", 23100, "acrol_k", "K", args[1]));
 
-        // K: J with the station flags of a community station whose DJ is reported to talk over songs.
-        pack.Stations.Add(WithDj("radio_54_acrol_k", "RADIO_54_COMMUNITYSLOT", "ACROL K DJ alt flags", 23100, "acrol_k", "K", AddOnDjStationFlags, args[1]));
+        // L: K with the songs of a base-game station, so song markers are certainly right and only the DJ lines are ours.
+        RadioStation l = WithDj("RADIO_55_COMMUNITYSLOT", "RADIO_55_COMMUNITYSLOT", "ACROL L Stock songs", 23200, "acrol_l", "L", args[1], ownSongs: false);
+        l.ExternalTrackLists.AddRange(StockMusicLists);
+        pack.Stations.Add(l);
+
+        // M: K with DJ clips from a base-game bank, so the clips are certainly right and only the table is ours.
+        RadioStation m = Scheduled("RADIO_50_COMMUNITYSLOT", "RADIO_50_COMMUNITYSLOT", "ACROL M Stock DJ", 22700, "acrol_m", "M", rate: 48000, stockLikeDjWindows: true);
+        m.ExternalTrackLists.Add(StockAdvertsList);
+        m.ExternalDjLines.Add(new RadioExternalDjLines(RadioDjBank.General, "general", "RADIO_01_CLASS_ROCK\\GENERAL", Enumerable.Repeat(6000, 10).ToArray()));
+        pack.Stations.Add(m);
 
         pack.WriteToFile(path);
         Console.WriteLine($"Wrote {path} ({new FileInfo(path).Length:N0} bytes), {pack.Stations.Count} stations");
         return 0;
     }
 
-    private static RadioStation WithDj(string entry, string slot, string display, int order, string prefix, string tag, uint flags, string clipFolder)
+    private static RadioStation WithDj(string entry, string slot, string display, int order, string prefix, string tag, string clipFolder, bool ownSongs = true)
     {
-        RadioStation station = Scheduled(entry, slot, display, order, prefix, tag, rate: 48000, djWindowMs: 12000, songSeconds: 45);
-        station.Flags = flags;
+        RadioStation station = Scheduled(entry, slot, display, order, prefix, tag, rate: 48000, stockLikeDjWindows: true, ownSongs: ownSongs);
         station.ExternalTrackLists.Add(StockAdvertsList);
-        for (int t = 1; t <= Titles.Length; t++) AddLines(station, RadioDjBank.Intro, $"{prefix}_song_{t}", clipFolder, $"song_{t}");
+        for (int t = 1; ownSongs && t <= Titles.Length; t++) AddLines(station, RadioDjBank.Intro, $"{prefix}_song_{t}", clipFolder, $"song_{t}");
         AddLines(station, RadioDjBank.General, "general", clipFolder, "general");
         AddLines(station, RadioDjBank.Time, "morning", clipFolder, "morning");
         AddLines(station, RadioDjBank.Time, "evening", clipFolder, "evening");
@@ -108,23 +116,24 @@ internal static class SpikePack
     }
 
     private static RadioStation Scheduled(string entry, string slot, string display, int order, string prefix, string tag,
-        int rate = 32000, int? djWindowMs = null, int songSeconds = 30)
+        int rate = 32000, bool stockLikeDjWindows = false, bool ownSongs = true)
     {
         var station = new RadioStation(entry, slot, display, order) { Flags = StockStationFlags };
 
-        RadioTrackList music = station.AddList("music", RadioTrackCategory.Music);
-        for (int t = 0; t < Titles.Length; t++)
+        for (int t = 0; ownSongs && t < Titles.Length; t++)
         {
             var audio = new Audio(rate);
-            audio.Track(Scales[t], songSeconds, noteMs: 250 + 60 * t);
+            audio.Track(Scales[t], stockLikeDjWindows ? 100 : 30, noteMs: 250 + 60 * t);
             RadioStream stream = audio.ToStream($"{prefix}_song_{t + 1}");
             stream.Cues.Add(new RadioCue(0, stream.DurationMs, $"{tag}: {Titles[t]}", "ACROL Synthetic"));
-            if (djWindowMs is int window)
+            if (stockLikeDjWindows)
             {
-                stream.DjIntroEndMs = window;
-                stream.DjOutroStartMs = stream.DurationMs - window;
+                stream.DjIntroStartMs = 4000;
+                stream.DjIntroEndMs = 20000;
+                stream.DjOutroStartMs = stream.DurationMs - 22000;
+                stream.DjOutroEndMs = stream.DurationMs - 4000;
             }
-            music.Streams.Add(stream);
+            (station.TrackLists.FirstOrDefault() ?? station.AddList("music", RadioTrackCategory.Music)).Streams.Add(stream);
         }
 
         // Idents: rising beeps, one to three groups so they can be told apart.
