@@ -50,7 +50,7 @@ acrol gta5 uninstall
 
 This removes the stations, and restores both files inside the copy of `update.rpf`. The copy itself stays, because other mods may use it. Your `.radiopack` files stay too.
 
-**After a game update**, `status` and `sync` tell you that the copy is outdated. Delete `mods\update\update.rpf` and run `sync` again.
+**After a game update**, `status` and `sync` tell you that the copy is outdated. Run `acrol gta5 sync --replace-copy`: after asking, it deletes the old copy and makes a new one. Changes by other mods in that copy have to be installed again.
 
 Sound is brought to the level of the game's own stations, which is louder than that of a built pack. An author's `gainDb` still counts.
 
