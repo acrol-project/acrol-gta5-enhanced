@@ -30,11 +30,10 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - run: choco install ffmpeg --no-progress -y
       - run: dotnet test -c Release
       - run: ./pack.ps1 -Version $env:GITHUB_REF_NAME.Substring(1) -CoreVersion $env:CORE_VERSION
       - run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
-          gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title "ACROL for GTA V Enhanced $version" --notes-file "docs/release-notes/$version.md" "artifacts/ACROL-GTA5-Enhanced-$version.zip" artifacts/synthetic-fm.radiopack
+          gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title "ACROL for GTA V Enhanced $version" --notes-file "docs/release-notes/$version.md" "artifacts/ACROL-GTA5-Enhanced-$version.zip"
         env:
           GH_TOKEN: ${{ github.token }}

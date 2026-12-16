@@ -99,7 +99,7 @@ dotnet publish ../acrol-core/src/Acrol.Cli -c Release -o ACROL-folder
 dotnet publish src/Acrol.Gta5.Cli -c Release -o ACROL-folder
 ```
 
-`pack.ps1` makes the files of a release. Pushing a tag such as `v0.1.0` does the same on GitHub and leaves a draft release. It needs its notes in `docs/release-notes`.
+`pack.ps1` makes the zip of a release. Pushing a tag such as `v0.1.0` does the same on GitHub and leaves a draft release. It needs its notes in `docs/release-notes`.
 
 ## Content policy
 

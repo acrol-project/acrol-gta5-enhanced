@@ -1,6 +1,6 @@
 # Install ACROL for GTA V Enhanced
 
-This guide starts from a clean game and ends with a test station on the radio wheel. Tested with game build 1.0.1158.16 on Windows 11.
+This guide starts from a clean game and ends with a station on the radio wheel. Tested with game build 1.0.1158.16 on Windows 11.
 
 > **Story Mode only.** Never start GTA Online with mods installed. [Take the mods out](#take-everything-out-again) before you go online.
 
@@ -67,7 +67,7 @@ acrol gta5 --help
 
 Put `.radiopack` files in `Documents\ACROL\stations`. Create the folder if it does not exist.
 
-No station at hand? Download `synthetic-fm.radiopack` from the [latest release](https://github.com/acrol-project/acrol-gta5-enhanced/releases/latest). It is a test station that plays generated tones. To make a real one, see [Make your own station](https://github.com/acrol-project/acrol-core/blob/main/docs/make-a-station.md).
+ACROL comes without stations. Two songs and a picture are enough for a first one: see [Make your own station](https://github.com/acrol-project/acrol-core/blob/main/docs/make-a-station.md).
 
 ## 5. Put it in the game
 

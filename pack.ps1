@@ -1,5 +1,5 @@
-# Makes the files of a release in artifacts\: the zip for players and a test station.
-# Needs acrol-core next to this repository, the .NET SDK, and ffmpeg for the test station.
+# Makes the zip for players in artifacts\.
+# Needs acrol-core next to this repository, and the .NET SDK.
 param(
     [Parameter(Mandatory)] [ValidatePattern('^\d+\.\d+\.\d+$')] [string] $Version,
     [Parameter(Mandatory)] [ValidatePattern('^\d+\.\d+\.\d+$')] [string] $CoreVersion
@@ -43,10 +43,5 @@ https://github.com/acrol-project/acrol-core/blob/main/docs/make-a-station.md
 
 Compress-Archive $files (Join-Path $out "ACROL-GTA5-Enhanced-$Version.zip")
 
-# A station of generated tones, to try the installation with.
-$example = Join-Path $out 'example'
-$acrol = Join-Path $files 'acrol.exe'
-Invoke-Checked $acrol @('example', $example)
-Invoke-Checked $acrol @('build', $example, '--output', (Join-Path $out 'synthetic-fm.radiopack'))
-Remove-Item $example, $files -Recurse -Force
+Remove-Item $files -Recurse -Force
 Get-ChildItem $out | Select-Object Name, Length, @{ n = 'SHA256'; e = { (Get-FileHash $_.FullName).Hash } } | Format-List | Out-Host
