@@ -18,11 +18,14 @@ public static class StationCompiler
     /// <summary>The base game's own adverts list. Its adverts play from the player's game; nothing of them is in our pack.</summary>
     private const uint GameAdvertsList = 0xBFEE598E;
 
-    public static CompiledStation Compile(StationPack pack, string packPath, int slot)
+    /// <summary>After all of the game's own stations.</summary>
+    private const int FirstWheelOrder = 22500;
+
+    public static CompiledStation Compile(StationPack pack, string packPath, int place)
     {
         // The station's entry and its slot must have the same name, as on every station of the game.
-        string name = WheelSlots.NameOf(slot);
-        var station = new RadioStation(name, name, Text(pack.Name), 17700 + 100 * slot)
+        string name = HudMovie.StationName(place);
+        var station = new RadioStation(name, name, Text(pack.Name), FirstWheelOrder + 100 * place)
         {
             Flags = pack.GameContent.News ? FlagsWithNews : FlagsWithoutNews
         };
@@ -55,7 +58,7 @@ public static class StationCompiler
                 string file = item.File;
                 int frames = PackSound.CountFrames(packPath, file);
                 if (!AwcStreamWriter.Fits(2, frames)) throw new SyncException($"{Path.GetFileName(packPath)}: \"{file}\" is too long. The game takes about 90 minutes per file.");
-                var stream = new RadioStream($"s{slot}_{kind}_{i + 1:000}", PackSound.SampleRate, frames, () => Sound(item, frames));
+                var stream = new RadioStream($"s{place:00}_{kind}_{i + 1:000}", PackSound.SampleRate, frames, () => Sound(item, frames));
                 if (item is Track t) stream.Cues.Add(new RadioCue(0, Math.Max(1, stream.DurationMs), Text(t.Title), Text(t.Artist)));
                 target.Streams.Add(stream);
             }

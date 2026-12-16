@@ -4,69 +4,45 @@ using Acrol.Gta5.Formats;
 
 namespace Acrol.Gta5.Cli;
 
-/// <summary>
-/// Puts station logos on the radio wheel. The icons are tiles of shared textures that belong to the HUD the player
-/// installed. We read those textures from the player's "mods" copy, draw on them, and carry the result in our own pack.
-/// </summary>
+/// <summary>Makes the radio wheel icon of a station from the logos in its pack.</summary>
 internal static class WheelIcons
 {
-    private const string Hud = "x64/data/cdimages/scaleform_generic.rpf/hud";
+    private const int Size = 128;
 
-    /// <summary>Returns the HUD's textures with the logos drawn in, or null, after saying why, when that is not possible.</summary>
-    public static byte[]? Draw(GameInstall? game, IEnumerable<(int Slot, string Path, StationPack Pack)> stations, Action<string> report)
+    /// <summary>The outline of the station's logo, or a plain ring, after saying why, when the logo cannot be used.</summary>
+    public static IReadOnlyList<LogoOutline.Point[]> Make(string path, StationPack pack, Action<string> report)
     {
-        if (game == null) return Skip("the game was not found");
-        if (!File.Exists(game.UpdateCopy)) return Skip(@"mods\update\update.rpf does not exist");
+        // A built pack always has the small colour logo, but its light parts rarely make a good shape.
+        string file = pack.LogoMono ?? pack.LogoSmall ?? pack.Logo;
+        if (pack.LogoMono == null) report("no \"logoMono\": the wheel icon is made from the light parts of the colour logo.");
         try
         {
-            byte[]? movie, textures;
-            using (FileStream s = File.OpenRead(game.UpdateCopy))
-            {
-                var archive = new Rpf7Reader(s);
-                (movie, textures) = (archive.Read(Hud + ".gfx"), archive.Read(Hud + ".ytd"));
-            }
-            if (movie == null || textures == null) return Skip(@"mods\update\update.rpf has no HUD files");
+            using PackFiles files = PackFiles.Open(path);
+            using var memory = new MemoryStream();
+            using (Stream s = files.OpenRead(files.Find(file) ?? throw new InvalidDataException("it is missing"))) s.CopyTo(memory);
+            (int width, int height, byte[] rgb) = Png.Decode(memory.ToArray());
+            if (width != Size || height != Size) throw new InvalidDataException($"it is {width}x{height}, not {Size}x{Size}");
 
-            Dictionary<string, HudIcon> icons = HudMovie.FindIcons(movie);
-            var target = new TextureDictionary(textures);
-            int drawn = 0;
-            foreach ((int slot, string path, StationPack pack) in stations)
-            {
-                string? problem = null;
-                try
-                {
-                    if (!icons.TryGetValue(WheelSlots.NameOf(slot), out HudIcon icon)) problem = $"the installed HUD has no icon for slot {slot}";
-                    else if (!target.Draw(icon.Texture, icon.X, icon.Y, HudMovie.IconSize, Logo(path, pack))) problem = "the installed HUD stores its icons in a way that is not supported";
-                }
-                catch (InvalidDataException e)
-                {
-                    problem = "its logo cannot be used: " + e.Message;
-                }
-                if (problem == null) drawn++;
-                else report($"{pack.Name}: no wheel logo, {problem}.");
-            }
-            return drawn > 0 ? target.ToArray() : null;
+            var light = new byte[Size * Size];
+            for (int i = 0; i < light.Length; i++) light[i] = (byte)((2 * rgb[3 * i] + 5 * rgb[3 * i + 1] + rgb[3 * i + 2]) / 8);
+            IReadOnlyList<LogoOutline.Point[]> outline = LogoOutline.Trace(light, Size);
+            return outline.Count > 0 ? outline : throw new InvalidDataException("it has no light parts");
         }
-        catch (Exception e) when (e is InvalidDataException or IOException or OverflowException)
+        catch (InvalidDataException e)
         {
-            return Skip("the HUD files cannot be read. " + e.Message.TrimEnd('.'));
-        }
-
-        byte[]? Skip(string reason)
-        {
-            report($"No wheel logos: {reason}.");
-            return null;
+            report($"the wheel shows a plain ring, because {file} cannot be used: {e.Message}.");
+            return Ring();
         }
     }
 
-    private static byte[] Logo(string path, StationPack pack)
+    private static IReadOnlyList<LogoOutline.Point[]> Ring()
     {
-        // Flat white shapes fit the other icons best. A built pack always has the small colour logo.
-        string file = pack.LogoMono ?? pack.LogoSmall ?? pack.Logo;
-        using PackFiles files = PackFiles.Open(path);
-        using var memory = new MemoryStream();
-        using (Stream s = files.OpenRead(files.Find(file) ?? throw new InvalidDataException("it is missing"))) s.CopyTo(memory);
-        (int width, int height, byte[] rgb) = Png.Decode(memory.ToArray());
-        return width == HudMovie.IconSize && height == HudMovie.IconSize ? rgb : throw new InvalidDataException($"it is {width}x{height}, not 128x128");
+        var light = new byte[Size * Size];
+        for (int i = 0; i < light.Length; i++)
+        {
+            double far = Math.Sqrt(Math.Pow(i % Size - 63.5, 2) + Math.Pow(i / Size - 63.5, 2));
+            light[i] = (byte)(255 * Math.Clamp(7 - Math.Abs(far - 50), 0, 1));
+        }
+        return LogoOutline.Trace(light, Size);
     }
 }

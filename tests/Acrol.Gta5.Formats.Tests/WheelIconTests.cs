@@ -1,167 +1,182 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
-using Acrol.Core.Model;
-using Acrol.Core.Packs;
 using Acrol.Gta5.Cli;
+using Point = Acrol.Gta5.Formats.LogoOutline.Point;
 
 namespace Acrol.Gta5.Formats.Tests;
 
-/// <summary>Everything here is made by the tests: a tiny movie and texture file with the structure of the HUD's.</summary>
-public sealed class WheelIconTests : IDisposable
+public sealed class WheelIconTests
 {
-    private const string Sheet = "icons_512";
-    private const int Side = 512, SystemSize = 8192, PixelsAt = 0x1000;
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "acrol-icon-tests-" + Guid.NewGuid().ToString("N"));
-    private readonly List<string> _log = [];
+    private const int Size = 128;
 
-    public WheelIconTests() => Directory.CreateDirectory(_root);
-    public void Dispose() => Directory.Delete(_root, recursive: true);
-
-    // ---- The movie ----
-
-    private static byte[] Tag(int type, params byte[][] parts)
+    /// <summary>A ring with smooth edges, a box in it with a hole, and two boxes that touch at a corner.</summary>
+    private static byte[] Picture()
     {
-        byte[] body = parts.SelectMany(p => p).ToArray();
-        return [.. BitConverter.GetBytes((ushort)(type << 6 | 63)), .. BitConverter.GetBytes(body.Length), .. body];
+        var light = new byte[Size * Size];
+        for (int y = 0; y < Size; y++)
+            for (int x = 0; x < Size; x++)
+            {
+                double far = Math.Sqrt(Math.Pow(x - 63.5, 2) + Math.Pow(y - 63.5, 2));
+                bool box = x is >= 40 and < 70 && y is >= 45 and < 80 && !(x is >= 50 and < 60 && y is >= 55 and < 65);
+                bool corners = x is >= 75 and < 85 && y is >= 50 and < 60 || x is >= 85 and < 95 && y is >= 60 and < 70;
+                light[y * Size + x] = (byte)(box || corners ? 255 : 255 * Math.Clamp(5 - Math.Abs(far - 56), 0, 1));
+            }
+        return light;
     }
 
-    private static byte[] U16(int v) => BitConverter.GetBytes((ushort)v);
+    private static KeyValuePair<string, IReadOnlyList<Point[]>> Icon(int place, byte[] light) => new(HudMovie.StationName(place), LogoOutline.Trace(light, Size));
 
-    /// <summary>Packs numbers of a given number of bits, as the format does.</summary>
-    private static byte[] Pack(params (int Value, int Count)[] fields)
+    [Fact]
+    public void The_icon_in_the_movie_looks_like_the_logo()
     {
-        string bits = string.Concat(fields.Select(f => Convert.ToString(f.Value & (int)((1L << f.Count) - 1), 2).PadLeft(f.Count, '0')));
-        bits = bits.PadRight((bits.Length + 7) / 8 * 8, '0');
-        return Enumerable.Range(0, bits.Length / 8).Select(i => Convert.ToByte(bits.Substring(i * 8, 8), 2)).ToArray();
+        byte[] light = Picture(), movie = HudMovie.SetIcons(FakeGame.Movie(), [Icon(1, light)]);
+        bool[] drawn = Draw(Shape(movie, 41));
+        int wrong = Enumerable.Range(0, light.Length).Count(i => light[i] is 0 or 255 && drawn[i] != (light[i] == 255));
+        Assert.InRange(wrong, 0, 25);
+        Assert.Contains(true, drawn);
     }
 
-    private static byte[] Rectangle(int left, int right, int top, int bottom) => Pack((16, 5), (left, 16), (right, 16), (top, 16), (bottom, 16));
-
-    private static byte[] Movie(bool compressed = false)
+    [Fact]
+    public void Icons_are_added_replaced_and_removed_without_a_trace()
     {
-        // Ten units of the drawing are one pixel of the picture. The second icon is placed two pixels off, as happens in practice.
-        static byte[] Icon(int shape, int clip, int tileX, int tileY, int off) =>
-        [
-            .. Tag(2, U16(shape), Rectangle(-640, 640, -640, 640), [1, 0x40], U16(7),
-                Pack((1, 1), (21, 5), (10 << 16, 21), (10 << 16, 21), (0, 1), (16, 5), (-640 - tileX * 1280 + off, 16), (-640 - tileY * 1280 - off, 16)), [0, 0x11, 0]),
-            .. Tag(39, U16(clip), U16(1), Tag(26, [6], U16(1), U16(shape), Pack((0, 1), (0, 1), (0, 5))), Tag(1), Tag(0))
-        ];
-        byte[] body =
-        [
-            .. Rectangle(0, 25600, 0, 14400), .. U16(30 << 8), .. U16(1),
-            .. Tag(1009, U16(7), U16(0), U16(14), U16(Side), U16(Side), [(byte)Sheet.Length], Encoding.ASCII.GetBytes(Sheet), [0]),
-            .. Icon(20, 21, 3, 0, 0), .. Icon(22, 23, 1, 2, 20),
-            .. Tag(56, U16(2), U16(21), "RADIO_49_COMMUNITYSLOT\0"u8.ToArray(), U16(23), "RADIO_50_COMMUNITYSLOT\0"u8.ToArray()),
-            .. Tag(0)
-        ];
-        byte[] length = BitConverter.GetBytes(body.Length + 8);
-        if (!compressed) return [.. "GFX"u8, 8, .. length, .. body];
-        using var ms = new MemoryStream();
-        using (var z = new ZLibStream(ms, CompressionMode.Compress, leaveOpen: true)) z.Write(body);
-        return [.. "CFX"u8, 8, .. length, .. ms.ToArray()];
-    }
+        byte[] before = FakeGame.Movie();
+        byte[] two = HudMovie.SetIcons(before, [Icon(1, Picture()), Icon(2, Picture())]);
+        Assert.Equal(["RADIO_01_CLASS_ROCK", "RADIO_100_ACROL", "RADIO_101_ACROL"], HudMovie.StationIcons(two));
+        Assert.Equal(two.Length, BitConverter.ToInt32(two, 4));
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Icons_are_found_on_their_tiles(bool compressed)
-    {
-        Dictionary<string, HudIcon> icons = HudMovie.FindIcons(Movie(compressed));
-        Assert.Equal(2, icons.Count);
-        Assert.Equal(new HudIcon(Sheet, 384, 0), icons["RADIO_49_COMMUNITYSLOT"]);
-        Assert.Equal(new HudIcon(Sheet, 128, 256), icons["RADIO_50_COMMUNITYSLOT"]);
+        byte[] one = HudMovie.SetIcons(before, [Icon(1, Picture())]);
+        Assert.Equal(one, HudMovie.SetIcons(two, [Icon(1, Picture())]));
+        Assert.Equal(before, HudMovie.SetIcons(two, []));
+        // What follows the movie, such as our spare room, is dropped.
+        Assert.Equal(two, HudMovie.SetIcons([.. two, 1, 2, 3, 4, 5], [Icon(1, Picture()), Icon(2, Picture())]));
     }
 
     [Fact]
     public void Damaged_movies_are_refused_cleanly()
     {
-        byte[] movie = Movie();
+        byte[] movie = HudMovie.SetIcons(FakeGame.Movie(), [Icon(1, Picture())]);
         for (int cut = 0; cut < movie.Length; cut += 3)
-        {
-            Exception? e = Record.Exception(() => HudMovie.FindIcons(movie[..cut]));
-            Assert.True(e is null or InvalidDataException, $"{cut}: {e}");
-        }
-    }
-
-    // ---- The textures ----
-
-    private static byte[] Textures(byte format = 71)
-    {
-        var data = new byte[SystemSize + 0x40000];
-        void Pointer(int at, int to) => BitConverter.GetBytes(0x50000000L + to).CopyTo(data, at);
-        Pointer(0x30, 0x100);
-        data[0x38] = 1;
-        Pointer(0x100, 0x200);
-        U16(Side).CopyTo(data, 0x218);
-        U16(Side).CopyTo(data, 0x21A);
-        data[0x21F] = format;
-        Pointer(0x228, 0x300);
-        BitConverter.GetBytes(0x60000000L + PixelsAt).CopyTo(data, 0x238);
-        Encoding.ASCII.GetBytes(Sheet.ToUpperInvariant()).CopyTo(data, 0x300);
-        for (int i = SystemSize; i < data.Length; i++) data[i] = 0xA5;
-        using var ms = new MemoryStream();
-        ms.Write([.. "RSC7"u8, 5, 0, 0, 0, .. BitConverter.GetBytes(0x00020000), .. BitConverter.GetBytes(0x00020005)]);     // 16 units of 512 bytes, 16 of 16 KB
-        using (var d = new DeflateStream(ms, CompressionLevel.Fastest, leaveOpen: true)) d.Write(data);
-        return ms.ToArray();
-    }
-
-    private static byte[] Inflate(byte[] resource)
-    {
-        using var d = new DeflateStream(new MemoryStream(resource, 16, resource.Length - 16), CompressionMode.Decompress);
-        using var ms = new MemoryStream();
-        d.CopyTo(ms);
-        return ms.ToArray();
-    }
-
-    /// <summary>Decodes one pixel of the sheet the way a graphics card does.</summary>
-    private static (int R, int G, int B) Pixel(byte[] data, int x, int y)
-    {
-        int at = SystemSize + PixelsAt + (y / 4 * (Side / 4) + x / 4) * 8, a = BitConverter.ToUInt16(data, at), b = BitConverter.ToUInt16(data, at + 2);
-        int choice = (int)(BitConverter.ToUInt32(data, at + 4) >> 2 * (y % 4 * 4 + x % 4)) & 3;
-        Assert.True(a > b || choice == 0);      // otherwise the block could hold transparent pixels
-        static (int, int, int) Colour(int c) => ((c >> 11) * 255 / 31, (c >> 5 & 63) * 255 / 63, (c & 31) * 255 / 31);
-        var (p, q) = (Colour(a), Colour(b));
-        int Mix(int u, int v) => choice switch { 0 => u, 1 => v, 2 => (2 * u + v) / 3, _ => (u + 2 * v) / 3 };
-        return (Mix(p.Item1, q.Item1), Mix(p.Item2, q.Item2), Mix(p.Item3, q.Item3));
+            Assert.Throws<InvalidDataException>(() => HudMovie.SetIcons(movie[..cut], []));
     }
 
     [Fact]
-    public void Drawing_changes_one_tile_only()
+    public void Busy_and_empty_pictures_are_no_problem()
     {
-        byte[] before = Textures(), rgb = new byte[128 * 128 * 3];
-        for (int y = 0; y < 128; y++)
-            for (int x = 0; x < 128; x++)
-            {
-                int p = (y * 128 + x) * 3;
-                if (y < 64) rgb[p] = rgb[p + 1] = rgb[p + 2] = (byte)(x * 2);                   // a smooth ramp
-                else if (x is > 30 and < 90) (rgb[p], rgb[p + 1], rgb[p + 2]) = (255, 0, 0);    // a red box on black, off the block grid
-            }
-        var file = new TextureDictionary(before);
-        Assert.True(file.Draw(Sheet, 384, 0, 128, rgb));
-        Assert.False(file.Draw("other", 0, 0, 128, rgb));
-        byte[] after = file.ToArray(), was = Inflate(before), now = Inflate(after);
+        var random = new Random(1);
+        byte[] noise = Enumerable.Range(0, Size * Size).Select(_ => (byte)(random.Next(2) * 255)).ToArray();
+        IReadOnlyList<Point[]> outline = LogoOutline.Trace(noise, Size);
+        Assert.InRange(outline.Sum(o => o.Length), 1, 400);
+        Assert.All(outline.SelectMany(o => o), p => Assert.True(Math.Abs(p.X) <= 640 && Math.Abs(p.Y) <= 640));
+        Assert.Empty(LogoOutline.Trace(new byte[Size * Size], Size));
+        Assert.Single(LogoOutline.Trace(Enumerable.Repeat((byte)255, Size * Size).ToArray(), Size));
+    }
 
-        Assert.Equal(before[..16], after[..16]);
-        Assert.Equal(was.Length, now.Length);
-        for (int i = 0; i < now.Length; i++)
+    /// <summary>Reads the lines of a shape: from, to, and what is on the left and on the right.</summary>
+    private static List<(int X0, int Y0, int X1, int Y1, int Left, int Right)> Shape(byte[] movie, int id)
+    {
+        byte[] start = [.. BitConverter.GetBytes((ushort)(2 << 6 | 63))];
+        int at = 0;
+        do at = at + 1 + movie.AsSpan(at + 1).IndexOf(start); while (BitConverter.ToUInt16(movie, at + 6) != id);
+        int bit = (at + 8) * 8;
+        int U(int n)
         {
-            int inSheet = i - SystemSize - PixelsAt, row = inSheet / 1024, column = inSheet % 1024;
-            bool drawn = inSheet >= 0 && row < 32 && column >= 384 * 2;
-            if (!drawn && was[i] != now[i]) Assert.Fail($"byte {i} changed");
+            int v = 0;
+            for (; n > 0; n--, bit++) v = v << 1 | movie[bit / 8] >> 7 - bit % 8 & 1;
+            return v;
         }
-        for (int y = 0; y < 128; y++)
-            for (int x = 0; x < 128; x++)
+        int S(int n) => U(n) << 32 - n >> 32 - n;
+
+        int boundsBits = U(5);
+        bit += 4 * boundsBits;
+        bit = (bit + 7) / 8 * 8;
+        Assert.Equal([1, 0, 255, 255, 255, 0], Enumerable.Range(0, 6).Select(_ => U(8)));
+        int fillBits = U(4), lineBits = U(4), x = 0, y = 0, left = 0, right = 0;
+        var lines = new List<(int, int, int, int, int, int)>();
+        while (true)
+        {
+            if (U(1) == 1)
             {
-                int p = (y * 128 + x) * 3;
-                (int r, int g, int b) = Pixel(now, 384 + x, y);
-                Assert.True(Math.Abs(r - rgb[p]) <= 9 && Math.Abs(g - rgb[p + 1]) <= 9 && Math.Abs(b - rgb[p + 2]) <= 9, $"{x},{y}: {r},{g},{b}");
+                Assert.Equal(1, U(1));
+                int n = U(4) + 2, dx = 0, dy = 0;
+                if (U(1) == 1) (dx, dy) = (S(n), S(n));
+                else if (U(1) == 1) dy = S(n);
+                else dx = S(n);
+                lines.Add((x, y, x + dx, y + dy, left, right));
+                (x, y) = (x + dx, y + dy);
+                continue;
             }
+            int change = U(5);
+            if (change == 0) return lines;
+            if ((change & 1) != 0) { int n = U(5); (x, y) = (S(n), S(n)); }
+            if ((change & 2) != 0) left = U(fillBits);
+            if ((change & 4) != 0) right = U(fillBits);
+            Assert.Equal(0, change & ~7);
+        }
+    }
+
+    private static bool[] Draw(List<(int X0, int Y0, int X1, int Y1, int Left, int Right)> lines)
+    {
+        var result = new bool[Size * Size];
+        for (int row = 0; row < Size; row++)
+        {
+            double y = -640 + (row + 0.513) * 10;               // never exactly on a corner
+            var crossings = lines.Where(l => l.Y0 < y != l.Y1 < y)
+                .Select(l => (X: l.X0 + (y - l.Y0) * (l.X1 - l.X0) / (l.Y1 - l.Y0), After: l.Y1 > l.Y0 ? l.Left : l.Right, Before: l.Y1 > l.Y0 ? l.Right : l.Left)).OrderBy(c => c.X).ToList();
+            int inside = 0, next = 0;
+            for (int column = 0; column < Size; column++)
+            {
+                for (; next < crossings.Count && crossings[next].X < -640 + (column + 0.5) * 10; next++)
+                {
+                    Assert.Equal(inside, crossings[next].Before);
+                    inside = crossings[next].After;
+                }
+                result[row * Size + column] = inside == 1;
+            }
+        }
+        return result;
+    }
+
+    // ---- Archives ----
+
+    [Fact]
+    public void Files_are_replaced_in_place_when_they_fit()
+    {
+        var inner = new Rpf7Writer();
+        inner.AddFile("a.txt", new byte[2000]);
+        inner.AddFile("b.txt", [7, 7]);
+        var outer = new Rpf7Writer();
+        outer.AddFile("folder/in.rpf", inner.ToArray());
+        outer.AddFile("last.txt", [8]);
+        using var s = new MemoryStream();
+        s.Write(outer.ToArray());
+        long length = s.Length;
+        var archive = new Rpf7Archive(s);
+
+        byte[] content = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("hello ", 2000)));
+        Assert.True(archive.TryReplace("folder/in.rpf/a.txt", content, onlyCheck: true));
+        Assert.Equal(new byte[2000], archive.Read("folder/in.rpf/a.txt"));
+        Assert.True(archive.TryReplace("Folder/in.rpf/A.txt", content));
+        Assert.Equal(content, archive.Read("folder/in.rpf/a.txt"));
+
+        var noise = new byte[4000];
+        new Random(1).NextBytes(noise);
+        Assert.False(archive.TryReplace("folder/in.rpf/a.txt", noise));
+        Assert.False(archive.TryReplace("folder/none.txt", [1]));
+        Assert.Null(archive.Read("folder"));
+        Assert.Equal(content, archive.Read("folder/in.rpf/a.txt"));
+        Assert.Equal([7, 7], archive.Read("folder/in.rpf/b.txt")!);
+        Assert.Equal([8], archive.Read("last.txt")!);
+        Assert.Equal(length, s.Length);
+
+        s.Position = 12;
+        s.WriteByte(0xFF);
+        Assert.Throws<EncryptedArchiveException>(() => archive.Read("last.txt"));
     }
 
     // ---- PNG ----
 
-    private static byte[] MakePng(int width, int height, int depth, int type, byte[] lines, byte[]? palette = null, byte[]? transparency = null, int side = 0)
+    private static byte[] MakePng(int width, int height, int depth, int type, byte[] lines, byte[]? palette = null, byte[]? transparency = null, int interlace = 0)
     {
         using var ms = new MemoryStream();
         void Chunk(string name, byte[] data)
@@ -174,7 +189,7 @@ public sealed class WheelIconTests : IDisposable
         var head = new byte[13];
         BinaryPrimitives.WriteInt32BigEndian(head, width);
         BinaryPrimitives.WriteInt32BigEndian(head.AsSpan(4), height);
-        (head[8], head[9], head[12]) = ((byte)depth, (byte)type, (byte)side);
+        (head[8], head[9], head[12]) = ((byte)depth, (byte)type, (byte)interlace);
         Chunk("IHDR", head);
         if (palette != null) Chunk("PLTE", palette);
         if (transparency != null) Chunk("tRNS", transparency);
@@ -195,99 +210,8 @@ public sealed class WheelIconTests : IDisposable
         // Every row filter, each giving the same two grey values.
         Assert.Equal(Enumerable.Repeat(new byte[] { 10, 10, 10, 30, 30, 30 }, 5).SelectMany(p => p),
             Png.Decode(MakePng(2, 5, 8, 0, [0, 10, 30, 1, 10, 20, 2, 0, 0, 3, 5, 10, 4, 0, 0])).Rgb);
-        Assert.Throws<InvalidDataException>(() => Png.Decode(MakePng(2, 1, 8, 0, [0, 1, 2], side: 1)));
+        Assert.Throws<InvalidDataException>(() => Png.Decode(MakePng(2, 1, 8, 0, [0, 1, 2], interlace: 1)));
         Assert.Throws<InvalidDataException>(() => Png.Decode(MakePng(2, 9, 8, 0, [0, 1, 2])));
         Assert.Throws<InvalidDataException>(() => Png.Decode([1, 2, 3]));
-    }
-
-    // ---- All together ----
-
-    private string WritePack(string id, bool mono)
-    {
-        string file = Path.Combine(_root, id + ".radiopack");
-        using ZipArchive zip = ZipFile.Open(file, ZipArchiveMode.Create);
-        void Add(string name, byte[] data)
-        {
-            using Stream s = zip.CreateEntry(name).Open();
-            s.Write(data);
-        }
-        byte[] Plain(int side, byte grey) => MakePng(side, side, 8, 0, Enumerable.Repeat(new byte[] { 0 }.Concat(Enumerable.Repeat(grey, side)), side).SelectMany(l => l).ToArray());
-        Add("station.json", Encoding.UTF8.GetBytes($$"""
-            { "specVersion": "1.0", "id": "{{id}}", "name": "{{id}}", "logo": "logo.png", "logoSmall": "small.png", {{(mono ? "\"logoMono\": \"mono.png\"," : "")}}
-              "tracks": [ { "id": "aa", "file": "a.ogg", "title": "T", "artist": "A", "durationMs": 4000, "loudnessLufs": -16, "truePeakDb": -9 } ],
-              "build": { "tool": "test", "toolVersion": "1", "date": "2026-01-01T00:00:00Z", "contentHash": "sha256:{{new string('0', 64)}}", "loudnessTargetLufs": -16 } }
-            """));
-        Add("a.ogg", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "tone.ogg")));
-        Add("logo.png", Plain(512, 90));
-        Add("small.png", Plain(128, 60));
-        if (mono) Add("mono.png", Plain(128, 255));
-        return file;
-    }
-
-    private GameInstall WriteGame(byte[] movie, byte[] textures)
-    {
-        string game = Path.Combine(_root, "game");
-        Directory.CreateDirectory(Path.Combine(game, "mods", "update"));
-        File.WriteAllText(Path.Combine(game, "GTA5_Enhanced.exe"), "game");
-        var inner = new Rpf7Writer();
-        inner.AddFile("hud.gfx", movie);
-        inner.AddResource("hud.ytd", textures);
-        var outer = new Rpf7Writer();
-        outer.AddFile("other/file.txt", [1]);
-        outer.AddFile("x64/data/cdimages/scaleform_generic.rpf", inner.ToArray());
-        File.WriteAllBytes(Path.Combine(game, "mods", "update", "update.rpf"), outer.ToArray());
-        return GameInstall.Find(game);
-    }
-
-    private (int Slot, string Path, StationPack Pack) Station(int slot, string id, bool mono)
-    {
-        string path = WritePack(id, mono);
-        LoadResult result = PackLoader.Load(path);
-        Assert.False(result.HasErrors, string.Join("\n", result.Diagnostics));
-        return (slot, path, result.Pack!);
-    }
-
-    [Fact]
-    public void Logos_reach_the_pack_and_the_players_files_stay_as_they_are()
-    {
-        GameInstall game = WriteGame(Movie(), Textures());
-        byte[] copy = File.ReadAllBytes(game.UpdateCopy);
-        byte[] hud = WheelIcons.Draw(game, [Station(49, "with-mono", true), Station(50, "colour-only", false), Station(51, "unknown-slot", true)], _log.Add)!;
-        Assert.Equal(copy, File.ReadAllBytes(game.UpdateCopy));
-        Assert.Contains("slot 51", Assert.Single(_log));
-
-        var writer = new RadioDlcPackWriter("acrol") { HudTextures = hud };
-        var station = new RadioStation("RADIO_49_COMMUNITYSLOT", "RADIO_49_COMMUNITYSLOT", "S", 22600);
-        station.AddList("music", RadioTrackCategory.Music).Streams.Add(new RadioStream("song", 48000, 100, () => (new short[100], new short[100])));
-        writer.Stations.Add(station);
-        using var pack = new MemoryStream();
-        writer.Write(pack);
-
-        var reader = new Rpf7Reader(pack);
-        byte[] stored = reader.Read("x64/data/cdimages/acrol_hud.rpf/hud.ytd")!;
-        Assert.Equal(hud, stored);
-        byte[] pixels = Inflate(stored);
-        Assert.Equal((255, 255, 255), Pixel(pixels, 400, 20));
-        Assert.Equal(60, Pixel(pixels, 140, 300).G, 4.0);
-        string content = Encoding.UTF8.GetString(reader.Read("content.xml")!);
-        Assert.Matches(@"acrol_hud\.rpf</filename>\s*<fileType>RPF_FILE</fileType>\s*<overlay value=""true""", content);
-        Assert.Equal(2, content.Split("acrol_hud.rpf").Length - 1);     // declared and enabled
-        Assert.Null(reader.Read("x64/data/nothing"));
-    }
-
-    [Fact]
-    public void Without_a_usable_hud_stations_still_install()
-    {
-        var station = Station(49, "one", true);
-        Assert.Null(WheelIcons.Draw(null, [station], _log.Add));
-        Assert.Null(WheelIcons.Draw(WriteGame("not a movie, but long enough"u8.ToArray(), Textures()), [station], _log.Add));
-        Assert.Null(WheelIcons.Draw(WriteGame(Movie(), Textures(format: 98)), [station], _log.Add));
-        GameInstall game = WriteGame(Movie(), Textures());
-        byte[] locked = File.ReadAllBytes(game.UpdateCopy);
-        locked[12] = 0xFF;
-        File.WriteAllBytes(game.UpdateCopy, locked);
-        Assert.Null(WheelIcons.Draw(game, [station], _log.Add));
-        Assert.Equal(4, _log.Count);
-        Assert.Contains("encrypted", _log[3]);
     }
 }

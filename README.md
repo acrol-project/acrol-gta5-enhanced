@@ -17,18 +17,35 @@ Early development. `acrol gta5 sync` compiles and installs stations with songs, 
 Put your `.radiopack` files in `Documents\ACROL\stations`, close the game, then run:
 
 ```
-acrol gta5 sync
+acrol gta5 sync --openrage "C:\path\to\openrage.exe"
 ```
+
+The location of OpenRAGE is needed once; after that, `acrol gta5 sync` is enough.
 
 It shows what each station will get, compiles everything, and asks before writing to the game folder. `--dry-run` only looks. `--output <file>` compiles without touching the game. Run `acrol-gta5 --help` for all options.
 
+`sync` writes two files, both in the game's `mods` folder:
+
+- `mods\update\x64\dlcpacks\acrol\dlc.rpf`: your stations.
+- `mods\update\update.rpf`: a copy of the game's own file (3 GB), made the first time. ACROL adds one line to its `dlclist.xml`, so that the game loads the stations, and one icon per station to its `hud.gfx`.
+
+To take ACROL out of the game:
+
+```
+acrol gta5 uninstall
+```
+
+This removes the stations, and restores both files inside the copy of `update.rpf`. The copy itself stays, because other mods may use it. Your `.radiopack` files stay too.
+
+**After a game update**, `sync` tells you that the copy is outdated. Delete `mods\update\update.rpf` and run `sync` again.
+
 Sound is brought to the level of the game's own stations, which is louder than that of a built pack. An author's `gainDb` still counts.
 
-Each station keeps its place on the wheel: the places are remembered in `gta5-enhanced-slots.json` in the stations folder, and you can edit that file. There are 15 places.
+Each station keeps its place on the wheel: the places are remembered in `gta5-enhanced.json` in the stations folder, and you can edit that file.
 
-A station's `logoMono` (or else its small colour logo) is drawn on its place on the wheel. For that, `sync` reads the HUD textures in your `mods` copy of `update.rpf` and puts a changed copy in ACROL's pack. This is new and not yet confirmed in the game; `--no-logos` turns it off. See [docs/hud-limits.md](docs/hud-limits.md).
+The wheel icon is made from the station's `logoMono`: light parts become a white shape. Without a `logoMono`, the colour logo is used, which rarely looks good. This way of adding icons is new and not yet confirmed in the game. The wheel may show only about 12 added stations. See [docs/hud-limits.md](docs/hud-limits.md).
 
-The compiled pack contains your stations' music and a copy of your HUD textures, so do not share it. Share `.radiopack` files you have the rights to instead.
+Do not share the files that `sync` makes: they contain your stations' music and parts of the game. Share `.radiopack` files you have the rights to instead.
 
 Not supported yet: scheduling wishes (`rotation`, `weight`), and DJ clips about one particular song.
 
@@ -40,8 +57,11 @@ You install these yourself. ACROL does not bundle them:
 
 - GTA V Enhanced (PC).
 - An ASI loader and OpenRPF, which make the game load archives from the `mods` folder.
-- A copy of `update.rpf` in `mods\update`, whose `common\data\dlclist.xml` has the line `<Item>dlcpacks:/acrol/</Item>`. You add it once, with a tool such as OpenRAGE, and again after each game update.
-- The community HUD files with extra wheel slots, in that same copy.
+- [OpenRAGE](https://github.com/Two-Play/openrage), which `sync` uses to copy the game's `update.rpf`. If you never used it with this game, run `openrage keys` once first.
+- An empty file named `rpf.cache.disable` in the game folder. All our tests had it; whether it is needed is not known.
+- About 4 GB of free space on the game's drive.
+
+You do not need a community HUD file.
 
 More prerequisites may be added as development progresses.
 
@@ -49,7 +69,7 @@ More prerequisites may be added as development progresses.
 
 - **First version:** stations with music, idents, adverts and DJ clips **between** songs, with title and artist on screen.
 - **Later:** DJ talking **over** the start and end of songs. The data can be written, but the game has not played it in our tests. See [docs/native-findings.md](docs/native-findings.md).
-- **Later:** automatic registration, character reactions to the music.
+- **Later:** character reactions to the music.
 
 ## Building
 

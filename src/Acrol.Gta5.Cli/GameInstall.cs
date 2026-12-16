@@ -1,9 +1,10 @@
 using System.Diagnostics;
+using System.Globalization;
 using Microsoft.Win32;
 
 namespace Acrol.Gta5.Cli;
 
-/// <summary>The player's game folder. ACROL writes one file in it: <see cref="PackFile"/>, inside "mods".</summary>
+/// <summary>The player's game folder. ACROL writes only inside "mods": its own pack, and the copy of update.rpf.</summary>
 public sealed class GameInstall
 {
     private const string Executable = "GTA5_Enhanced.exe";
@@ -15,9 +16,8 @@ public sealed class GameInstall
 
     public string Folder { get; }
     public string PackFile => Path.Combine(Folder, "mods", "update", "x64", "dlcpacks", "acrol", "dlc.rpf");
-
-    /// <summary>The player's own copy of the game's update archive, with the HUD for extra stations. Only ever read.</summary>
     public string UpdateCopy => Path.Combine(Folder, "mods", "update", "update.rpf");
+    private FileInfo UpdateOriginal => new(Path.Combine(Folder, "update", "update.rpf"));
 
     public static GameInstall Find(string? folder)
     {
@@ -35,18 +35,37 @@ public sealed class GameInstall
     {
         if (!Loaders.Any(f => File.Exists(Path.Combine(Folder, f)))) yield return "No ASI loader was found in the game folder. OpenRPF needs one.";
         if (!File.Exists(Path.Combine(Folder, "OpenRPF.asi"))) yield return "OpenRPF.asi is not in the game folder. Without it the game ignores the mods folder.";
-
-        var original = new FileInfo(Path.Combine(Folder, "update", "update.rpf"));
-        var copy = new FileInfo(UpdateCopy);
-        if (!copy.Exists) yield return @"mods\update\update.rpf does not exist. The game needs a copy with the line dlcpacks:/acrol/ in its dlclist.xml.";
-        else if (original.Exists && original.LastWriteTimeUtc > copy.LastWriteTimeUtc)
-            yield return @"The game was updated after mods\update\update.rpf was made. Make a fresh copy and add dlcpacks:/acrol/ to its dlclist.xml again.";
-        if (!File.Exists(PackFile)) yield return "First installation: dlclist.xml in the mods copy of update.rpf must contain the line dlcpacks:/acrol/.";
+        if (!File.Exists(Path.Combine(Folder, "rpf.cache.disable")))
+            yield return "There is no file named rpf.cache.disable in the game folder. ACROL was only tested with it: if the stations do not show up, create it, empty.";
     }
 
-    public void Install(string builtPack)
+    /// <summary>Tells one version of the game's original update.rpf from another.</summary>
+    public string UpdateVersion()
     {
-        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Executable)).Length > 0) throw new SyncException("The game is running. Close it and run sync again.");
+        FileInfo original = UpdateOriginal;
+        if (!original.Exists) throw new SyncException($"The game has no update.rpf in \"{original.DirectoryName}\".");
+        return string.Create(CultureInfo.InvariantCulture, $"{original.Length} bytes, {original.LastWriteTimeUtc:yyyy-MM-dd'T'HH:mm:ss'Z'}");
+    }
+
+    /// <summary>An old copy hides the files of a newer game, which can keep it from starting.</summary>
+    /// <param name="madeFrom">The version the copy was made from, when known.</param>
+    public bool CopyIsOutdated(string? madeFrom) =>
+        File.Exists(UpdateCopy) && (madeFrom != null ? madeFrom != UpdateVersion() : UpdateOriginal.LastWriteTimeUtc > File.GetLastWriteTimeUtc(UpdateCopy));
+
+    public void CheckSpaceForCopy()
+    {
+        long needed = UpdateOriginal.Length + 500_000_000;
+        if (new DriveInfo(Path.GetPathRoot(Folder)!).AvailableFreeSpace < needed)
+            throw new SyncException($"The game's drive needs {needed / 1e9:0.0} GB of free space for the copy of update.rpf.");
+    }
+
+    public void CheckNotRunning()
+    {
+        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Executable)).Length > 0) throw new SyncException("The game is running. Close it and try again.");
+    }
+
+    public void InstallPack(string builtPack)
+    {
         Directory.CreateDirectory(Path.GetDirectoryName(PackFile)!);
         string partial = PackFile + ".partial";
         try
@@ -58,5 +77,12 @@ public sealed class GameInstall
         {
             if (File.Exists(partial)) File.Delete(partial);
         }
+    }
+
+    public void RemovePack()
+    {
+        string folder = Path.GetDirectoryName(PackFile)!;
+        if (File.Exists(PackFile)) File.Delete(PackFile);
+        if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
     }
 }

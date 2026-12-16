@@ -145,8 +145,10 @@ First station made with `acrol build` and `acrol gta5 sync` (three songs, one DJ
 
 - The community `hud.ytd` holds five 512x512 sheets (BC1, one mip level) named `gtav_radio_stations_texture_512` and `..._texture02_512` to `..._texture05_512`. Each is a grid of 4 by 4 icons of 128x128, white on black. The free slots are tiles with the text `COMMUNITY SLOT NN`.
 - Tiles are opaque: white on solid black, pixel data in plain order, no tiling.
-- `hud.gfx` links each slot name to its tile: exported clip, then shape, then a picture fill whose position gives the tile. `sync` reads this instead of assuming positions.
-- A changed `hud.ytd` goes into our own pack as an overlay archive (`RPF_FILE`). OpenRAGE reads it without errors and shows only our tile changed. Whether the game uses it is not known yet. The game's Beach Bum pack contains a `hud.rpf` with a HUD, but its `content.xml` does not load it, so it proves nothing.
+- `hud.gfx` links each slot name to its tile: exported clip, then shape, then a picture fill whose position gives the tile.
+- **An overlay does not work.** We put a changed `hud.ytd` in our own pack as an overlay archive (`RPF_FILE`), the way the game's packs load others. Tested on build 1.0.1158.16: the loader log shows that the pack loaded, but the wheel still showed the old icon, so the HUD in `update.rpf` wins.
+- **Now:** `sync` adds clips with vector shapes to `hud.gfx` in the `mods` copy of `update.rpf`, under names of our own (`RADIO_100_ACROL`). Checked outside the game: OpenRAGE verifies the whole archive without errors, all other bytes of the movie are unchanged, and the shape read back matches the logo. Not yet seen in the game.
+- A test with a copy of the untouched game archive: one `sync` gives a complete setup in 16 seconds. A second one leaves the archive as it is. `uninstall` restores `hud.gfx` and `dlclist.xml` exactly. The same holds for a copy that has the community HUD.
 - Possibilities and limits: [hud-limits.md](hud-limits.md).
 
 ## Our own writers
@@ -170,5 +172,5 @@ First station made with `acrol build` and `acrol gta5 sync` (three songs, one DJ
 - A community add-on pack with six stations works on build 1.0.1158.16. Install steps: pack at `mods\update\x64\dlcpacks\<name>\dlc.rpf`; one `dlcpacks:/<name>/` line in `common\data\dlclist.xml` inside the `mods` copy of `update.rpf`; replacement `hud.gfx` and `hud.ytd` in `x64\data\cdimages\scaleform_generic.rpf` inside the same copy; an empty `rpf.cache.disable` file in the game root. The OpenRPF log shows both archives redirected and loaded.
 - That pack was made for the older edition of the game and uses its audio format (IMA ADPCM, 32 kHz). It plays on Enhanced unchanged.
 - After OpenRAGE's edits the `mods` copy of `update.rpf` has `OPEN` in bytes 12 to 15 of its header, where the original has `FF FF EF 0F`. It is 3,295,674,368 bytes against 3,122,239,488 for the original.
-- OpenRAGE's command-line tool can also write into archives (`put`, `rm`, `mkdir`, `undo`), always into `mods`. That makes automatic `dlclist.xml` registration through it plausible; not tested.
+- OpenRAGE's command-line tool can also write into archives (`put`, `rm`, `mkdir`, `undo`), always into `mods`. `sync` uses `put` for the first change to `dlclist.xml` and `hud.gfx`.
 - Not tested: whether the pack works without `rpf.cache.disable`.

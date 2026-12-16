@@ -23,3 +23,4 @@ Every dependency is checked for compatibility with the MIT licence before it is 
 |---|---|
 | An ASI loader | Loading OpenRPF into the game |
 | OpenRPF | Making the game load archives from the `mods` folder |
+| OpenRAGE (GPL-3.0-only) | Copying `update.rpf` and making the first change in the copy. Run as a separate program; none of its code is used here |

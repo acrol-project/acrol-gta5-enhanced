@@ -57,17 +57,14 @@ public sealed class SyncTests : IDisposable
         return file;
     }
 
-    private void WriteGame()
-    {
-        Directory.CreateDirectory(Path.Combine(Game, "update"));
-        File.WriteAllText(Path.Combine(Game, "GTA5_Enhanced.exe"), "game");
-        File.WriteAllText(Path.Combine(Game, "update", "update.rpf"), "original");
-    }
+    private FakeGame WriteGame() => new(Game);
 
-    private bool Sync(bool install = false, bool answer = true, bool dryRun = false) => new SyncCommand(_log, _ => answer)
+    private SyncCommand Command(FakeGame? game = null, bool answer = true, bool dryRun = false) => new(_log, _ => answer)
     {
-        StationsFolder = Stations, GameFolder = Game, OutputFile = install || dryRun ? null : Output, DryRun = dryRun
-    }.Run();
+        StationsFolder = Stations, GameFolder = Game, OutputFile = game == null ? Output : null, DryRun = dryRun, Tool = game
+    };
+
+    private bool Sync(FakeGame? game = null, bool answer = true, bool dryRun = false) => Command(game, answer, dryRun).Run();
 
     private Dictionary<string, byte[]> Compile()
     {
@@ -113,11 +110,11 @@ public sealed class SyncTests : IDisposable
         Dictionary<string, byte[]> files = Compile();
 
         Assert.Equal(
-            new[] { "s49_ad_001", "s49_dj_001", "s49_ident_001", "s49_song_001", "s49_song_002" },
+            new[] { "s01_ad_001", "s01_dj_001", "s01_ident_001", "s01_song_001", "s01_song_002" },
             files.Keys.Where(f => f.EndsWith(".awc")).Select(Path.GetFileNameWithoutExtension).Order());
 
         Dictionary<uint, byte[]> radio = ReadRel(files["x64/audio/acrol_game.dat151.rel"]), sounds = ReadRel(files["x64/audio/acrol_sounds.dat54.rel"]);
-        const string slot = "RADIO_49_COMMUNITYSLOT";
+        const string slot = "RADIO_100_ACROL";
         Assert.Equal(Joaat.Hash(slot), BitConverter.ToUInt32(radio[Joaat.Hash("radio_stations_dlc")], 8));
         byte[] station = radio[Joaat.Hash(slot)];
         Assert.Equal(0xAAA809AA, BitConverter.ToUInt32(station, 4));
@@ -144,7 +141,7 @@ public sealed class SyncTests : IDisposable
     public void Game_content_is_added_only_when_the_pack_asks()
     {
         WritePack("guest", """ "gameContent": { "ads": true, "news": true }, """ + OneSong);
-        byte[] station = ReadRel(Compile()["x64/audio/acrol_game.dat151.rel"])[Joaat.Hash("RADIO_49_COMMUNITYSLOT")];
+        byte[] station = ReadRel(Compile()["x64/audio/acrol_game.dat151.rel"])[Joaat.Hash("RADIO_100_ACROL")];
         Assert.Equal(0xAA800A54, BitConverter.ToUInt32(station, 4));
         Assert.Equal(2, BitConverter.ToInt32(station, 52));
         Assert.Equal(0xBFEE598E, BitConverter.ToUInt32(station, 60));
@@ -232,53 +229,123 @@ public sealed class SyncTests : IDisposable
         Assert.True(Sync());
         WritePack("aa");         // sorts before "mm"
         Assert.True(Sync());
-        Assert.Contains("Station mm: wheel slot 49", _log.ToString());
-        Assert.Contains("Station aa: wheel slot 50", _log.ToString());
+        Assert.Contains("Station mm: place 1 on", _log.ToString());
+        Assert.Contains("Station aa: place 2 on", _log.ToString());
     }
 
     [Fact]
-    public void Stations_beyond_the_last_slot_get_none()
+    public void Damaged_places_are_handed_out_again()
     {
-        var slots = WheelSlots.Assign(Enumerable.Range(0, 17).Select(i => $"s{i:00}"), new Dictionary<string, int> { ["s16"] = 59, ["s15"] = 7 });
-        Assert.Equal(59, slots["s16"]);
-        Assert.Equal(15, slots.Values.Where(v => v != null).Distinct().Count());
-        Assert.Equal(["s14", "s15"], slots.Where(s => s.Value == null).Select(s => s.Key).Order());
+        var state = new SyncState { Places = new() { ["aa"] = 3, ["bb"] = 3, ["cc"] = -1, ["gone"] = 1 } };
+        Assert.Equal(new Dictionary<string, int> { ["aa"] = 3, ["bb"] = 1, ["cc"] = 2 }, state.Assign(["cc", "bb", "aa"]));
+    }
+
+    private string[] GameFiles() => Directory.GetFiles(Game, "*", SearchOption.AllDirectories).Order().ToArray();
+
+    [Fact]
+    public void Installing_sets_up_a_clean_game_and_only_after_a_yes()
+    {
+        FakeGame game = WriteGame();
+        WritePack("one");
+        string[] before = GameFiles();
+        Assert.True(Sync(game, dryRun: true));
+        Assert.False(Sync(game, answer: false));
+        Assert.Equal(before, GameFiles());
+        Assert.Empty(Directory.GetFiles(Stations, "*.json"));
+
+        Assert.True(Sync(game));
+        Assert.Equal(before.Append(Installed).Append(game.Copy).Order(), GameFiles());
+        Assert.Equal("original", File.ReadAllText(game.Original));
+        Assert.Contains("x64/audio/acrol_game.dat151.rel", ReadArchive(File.ReadAllBytes(Installed)).Keys);
+        Assert.Contains("RADIO_100_ACROL", HudMovie.StationIcons(game.ReadCopy(FakeGame.Hud)));
+        Assert.Equal(FakeGame.DlcList.Replace("\t</Paths>", "\t\t<Item>dlcpacks:/acrol/</Item>\r\n\t</Paths>"), Encoding.UTF8.GetString(game.ReadCopy(FakeGame.List)));
     }
 
     [Fact]
-    public void Installing_writes_one_file_and_only_after_a_yes()
+    public void Later_changes_need_no_tool_and_do_not_grow_the_copy()
+    {
+        FakeGame game = WriteGame();
+        WritePack("one");
+        Assert.True(Sync(game));
+        (int puts, long size) = (game.Puts, new FileInfo(game.Copy).Length);
+        DateTime written = File.GetLastWriteTimeUtc(game.Copy);
+        Assert.True(Sync(game));
+        Assert.Equal(written, File.GetLastWriteTimeUtc(game.Copy));      // nothing new, so not written
+
+        WritePack("two");
+        Assert.True(Sync(game));
+        Assert.Contains("RADIO_101_ACROL", HudMovie.StationIcons(game.ReadCopy(FakeGame.Hud)));
+        Assert.Equal((puts, size), (game.Puts, new FileInfo(game.Copy).Length));
+    }
+
+    [Fact]
+    public void Uninstalling_leaves_the_files_as_they_were()
+    {
+        FakeGame game = WriteGame();
+        WritePack("one");
+        Assert.True(Command(game).Uninstall());
+        Assert.Contains("not installed", _log.ToString());
+        Assert.True(Sync(game));
+        string[] installed = GameFiles();
+
+        Assert.True(Command(game, dryRun: true).Uninstall());
+        Assert.False(Command(game, answer: false).Uninstall());
+        Assert.Equal(installed, GameFiles());
+        Assert.True(Command(game).Uninstall());
+        Assert.False(File.Exists(Installed));
+        Assert.Equal(FakeGame.Movie(), game.ReadCopy(FakeGame.Hud));
+        Assert.Equal(FakeGame.DlcList, Encoding.UTF8.GetString(game.ReadCopy(FakeGame.List)));
+        Assert.Single(Directory.GetFiles(Stations, "*.radiopack"));
+    }
+
+    [Fact]
+    public void An_outdated_copy_stops_the_sync()
+    {
+        FakeGame game = WriteGame();
+        WritePack("one");
+        Assert.True(Sync(game));
+        byte[] pack = File.ReadAllBytes(Installed);
+        File.WriteAllText(game.Original, "the game was updated");
+        Assert.Contains("updated", Assert.Throws<SyncException>(() => Sync(game)).Message);
+        Assert.Equal(pack, File.ReadAllBytes(Installed));
+
+        File.Delete(game.Copy);
+        Assert.True(Sync(game));
+        Assert.True(Sync(game));
+    }
+
+    [Fact]
+    public void Without_openrage_nothing_is_installed()
     {
         WriteGame();
         WritePack("one");
-        string[] Files() => Directory.GetFiles(Game, "*", SearchOption.AllDirectories).Order().ToArray();
-        string[] before = Files();
-
-        Assert.True(Sync(dryRun: true));
-        Assert.False(Sync(install: true, answer: false));
-        Assert.Equal(before, Files());
-        Assert.Empty(Directory.GetFiles(Stations, "*.json"));
-
-        Assert.True(Sync(install: true));
-        Assert.Equal(before.Append(Installed).Order(), Files());
-        Assert.Equal("original", File.ReadAllText(Path.Combine(Game, "update", "update.rpf")));
-        Assert.Contains("x64/audio/acrol_game.dat151.rel", ReadArchive(File.ReadAllBytes(Installed)).Keys);
+        string[] before = GameFiles();
+        var command = new SyncCommand(_log, _ => true) { StationsFolder = Stations, GameFolder = Game, OpenRageFile = Path.Combine(_root, "none.exe") };
+        Assert.Contains("--openrage", Assert.Throws<SyncException>(() => command.Run()).Message);
+        Assert.Equal(before, GameFiles());
     }
 
     [Fact]
     public void Missing_prerequisites_are_listed()
     {
-        WriteGame();
+        FakeGame game = WriteGame();
         WritePack("one");
-        Assert.True(Sync(dryRun: true));
+        Assert.True(Sync(game, dryRun: true));
         Assert.Contains("ASI loader", _log.ToString());
         Assert.Contains("OpenRPF.asi", _log.ToString());
-        Assert.Contains("dlcpacks:/acrol/", _log.ToString());
+        Assert.Contains("rpf.cache.disable", _log.ToString());
+    }
 
-        string copy = Path.Combine(Game, "mods", "update", "update.rpf");
-        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-        File.WriteAllText(copy, "copy");
-        File.SetLastWriteTimeUtc(copy, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        Assert.Contains(GameInstall.Find(Game).Missing(), m => m.Contains("was updated"));
+    [Theory]
+    [InlineData("<a><Paths><Item>dlcpacks:/x/</Item></Paths></a>")]
+    [InlineData("<a>\n  <Paths>\n  </Paths>\n</a>")]
+    public void The_pack_list_is_changed_and_restored(string list)
+    {
+        string changed = GameSetup.AddLine(list);
+        Assert.Contains("<Item>dlcpacks:/acrol/</Item>", changed);
+        Assert.Equal(changed, GameSetup.AddLine(changed));
+        Assert.Equal(list, GameSetup.RemoveLine(changed));
+        Assert.Throws<SyncException>(() => GameSetup.AddLine("<a></a>"));
     }
 
     [Fact]

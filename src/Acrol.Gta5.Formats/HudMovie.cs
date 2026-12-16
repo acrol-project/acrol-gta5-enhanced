@@ -1,169 +1,214 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace Acrol.Gta5.Formats
 {
-    /// <summary>Where the picture of a wheel icon is: a texture and the position of its tile in pixels.</summary>
-    public readonly struct HudIcon
-    {
-        public HudIcon(string texture, int x, int y) { Texture = texture; X = x; Y = y; }
-        public string Texture { get; }
-        public int X { get; }
-        public int Y { get; }
-    }
-
     /// <summary>
-    /// Finds the wheel icons of hud.gfx, a Flash movie. Every station icon is an exported clip named like the
-    /// station's slot. It shows one shape, filled with a part of a texture.
+    /// Adds station icons to hud.gfx, the Flash movie that draws the radio wheel. The wheel looks up an exported clip
+    /// named like the station. We add such clips, each showing a white vector shape, and leave everything else alone.
     /// </summary>
     public static class HudMovie
     {
-        public const int IconSize = 128;
+        private const int ShapeTag = 2, PlaceTag = 26, ClipTag = 39, ExportTag = 56;
 
-        public static Dictionary<string, HudIcon> FindIcons(byte[] movie)
+        /// <summary>Tags that define something under a number of its own.</summary>
+        private static readonly HashSet<int> Definitions = new HashSet<int>
+        {
+            2, 6, 7, 10, 11, 14, 20, 21, 22, 32, 33, 34, 35, 36, 37, 39, 46, 48, 60, 75, 83, 84, 87, 90, 91, 1001, 1002, 1005, 1006, 1007, 1008, 1009
+        };
+
+        /// <summary>The name of a station on the wheel. It follows the pattern of the game's own, with numbers the game does not use.</summary>
+        public static string StationName(int place) => $"RADIO_{99 + place}_ACROL";
+
+        /// <summary>
+        /// Replaces all icons this method added earlier by the given ones. Without any, the result is the movie as it was before.
+        /// </summary>
+        /// <param name="icons">Names made by <see cref="StationName"/>, and the outline of each icon.</param>
+        public static byte[] SetIcons(byte[] movie, IEnumerable<KeyValuePair<string, IReadOnlyList<LogoOutline.Point[]>>> icons)
         {
             if (movie == null) throw new ArgumentNullException(nameof(movie));
-            if (movie.Length < 21 || movie[1] != 'F' && movie[1] != 'W') throw new InvalidDataException("Not a HUD movie.");
-            if (movie[0] == 'C')        // compressed after the first 8 bytes; two more belong to the zlib header
-            {
-                byte[] body = Rpf7Reader.Inflate(movie, 10, checked((int)BitConverter.ToUInt32(movie, 4) - 8));
-                var whole = new byte[body.Length + 8];
-                Array.Copy(movie, whole, 8);
-                body.CopyTo(whole, 8);
-                movie = whole;
-            }
+            if (icons == null) throw new ArgumentNullException(nameof(icons));
+            if (movie.Length < 21 || movie[0] != 'G' || movie[1] != 'F' || movie[2] != 'X') throw new InvalidDataException("Not a HUD movie.");
+            int body = 8 + (5 + 4 * (movie[8] >> 3) + 7) / 8 + 4;
 
-            var names = new Dictionary<int, string>();
-            var textures = new Dictionary<int, (string Name, int Width, int Height)>();
-            var shownBy = new Dictionary<int, int>();       // clip: the first thing it shows
-            var fills = new Dictionary<int, (int Texture, double X, double Y)>();
-            try
+            List<Tag> tags = Tags(movie, body, movie.Length);
+            List<Tag> ours = tags.Where(t => t.Type == ExportTag && Exports(movie, t).All(e => IsOurs(e.Name)) && Exports(movie, t).Count > 0).ToList();
+            var clips = new HashSet<int>(ours.SelectMany(t => Exports(movie, t)).Select(e => e.Id));
+            ours.AddRange(tags.Where(t => t.Type == ClipTag && clips.Contains(U16(movie, t.At))));
+            var shapes = new HashSet<int>(ours.Where(t => t.Type == ClipTag).SelectMany(t => Tags(movie, t.At + 4, t.End)).Where(t => t.Type == PlaceTag).Select(t => U16(movie, t.At + 3)));
+            ours.AddRange(tags.Where(t => t.Type == ShapeTag && shapes.Contains(U16(movie, t.At))));
+
+            var removed = new HashSet<int>(ours.Select(t => t.Start));
+            List<Tag> kept = tags.Where(t => !removed.Contains(t.Start)).ToList();
+            int id = kept.Where(t => Definitions.Contains(t.Type) && t.End - t.At >= 2).Select(t => U16(movie, t.At)).DefaultIfEmpty(0).Max() + 1;
+            int after = kept.FindIndex(t => t.Type == ExportTag && Exports(movie, t).Any(e => e.Name.StartsWith("RADIO_", StringComparison.Ordinal)));
+            if (after < 0) throw new InvalidDataException("The HUD movie has no station icons.");
+
+            using (var ms = new MemoryStream())
+            using (var w = new BinaryWriter(ms))
             {
-                var start = new Bits(movie, 8);
-                start.Rectangle();
-                foreach ((int type, int at, int length) in Tags(movie, start.Byte + 4, movie.Length))
+                w.Write(movie, 0, body);
+                for (int i = 0; i < kept.Count; i++)
                 {
-                    if (type == 56)                         // exported names
+                    w.Write(movie, kept[i].Start, kept[i].End - kept[i].Start);
+                    if (i != after) continue;
+                    foreach (KeyValuePair<string, IReadOnlyList<LogoOutline.Point[]>> icon in icons)
                     {
-                        int p = at + 2;
-                        for (int i = U16(at); i > 0; i--)
-                        {
-                            int id = U16(p), end = Array.IndexOf(movie, (byte)0, p + 2);
-                            if (end < 0) throw new InvalidDataException("The HUD movie is damaged.");
-                            names[id] = Encoding.ASCII.GetString(movie, p + 2, end - p - 2);
-                            p = end + 1;
-                        }
+                        if (!IsOurs(icon.Key)) throw new ArgumentException($"'{icon.Key}' is not a name of ours.", nameof(icons));
+                        if (id + 1 > ushort.MaxValue) throw new InvalidDataException("The HUD movie has no room for more icons.");
+                        WriteTag(w, ShapeTag, Shape(id, icon.Value));
+                        WriteTag(w, ClipTag, Clip(id + 1, id));
+                        WriteTag(w, ExportTag, Export(id + 1, icon.Key));
+                        id += 2;
                     }
-                    else if (type == 1009)                  // external picture
+                }
+                byte[] result = ms.ToArray();
+                BitConverter.GetBytes(result.Length).CopyTo(result, 4);
+                return result;
+            }
+        }
+
+        /// <summary>Names of all station icons in the movie.</summary>
+        public static List<string> StationIcons(byte[] movie)
+        {
+            if (movie == null) throw new ArgumentNullException(nameof(movie));
+            return Tags(movie, 8 + (5 + 4 * (movie[8] >> 3) + 7) / 8 + 4, movie.Length).Where(t => t.Type == ExportTag)
+                .SelectMany(t => Exports(movie, t)).Select(e => e.Name).Where(n => n.StartsWith("RADIO_", StringComparison.Ordinal)).ToList();
+        }
+
+        private static bool IsOurs(string name) =>
+            name.StartsWith("RADIO_", StringComparison.Ordinal) && name.EndsWith("_ACROL", StringComparison.Ordinal) && name.Length > 14
+            && name.Skip(6).Take(name.Length - 12).All(c => c >= '0' && c <= '9');
+
+        private static void WriteTag(BinaryWriter w, int type, byte[] data)
+        {
+            w.Write((ushort)(type << 6 | 63));
+            w.Write(data.Length);
+            w.Write(data);
+        }
+
+        private static byte[] Export(int id, string name) =>
+            new byte[] { 1, 0, (byte)id, (byte)(id >> 8) }.Concat(Encoding.ASCII.GetBytes(name)).Concat(new byte[] { 0 }).ToArray();
+
+        private static byte[] Clip(int id, int shape) => new byte[]
+        {
+            (byte)id, (byte)(id >> 8), 1, 0,                                                    // one frame
+            PlaceTag << 6 & 0xFF | 6, PlaceTag >> 2, 6, 1, 0, (byte)shape, (byte)(shape >> 8), 0,   // show the shape, not moved
+            1 << 6, 0,                                                                          // end of frame
+            0, 0
+        };
+
+        private static byte[] Shape(int id, IReadOnlyList<LogoOutline.Point[]> outlines)
+        {
+            var b = new BitWriter();
+            b.Byte(id);
+            b.Byte(id >> 8);
+            const int half = LogoOutline.Units / 2;
+            b.Bits(12, 5);
+            foreach (int side in new[] { -half, half, -half, half }) b.Bits(side, 12);
+            b.Align();
+            foreach (int v in new[] { 1, 0, 0xFF, 0xFF, 0xFF, 0 }) b.Byte(v);       // one fill, plain white; no lines
+            b.Bits(1, 4);                                                           // bits per fill number
+            b.Bits(0, 4);
+            foreach (LogoOutline.Point[] outline in outlines)
+            {
+                LogoOutline.Point from = outline[outline.Length - 1];
+                b.Bits(0b000101, 6);                                                // move, then fill on the right-hand side
+                b.Bits(14, 5);
+                b.Bits(from.X, 14);
+                b.Bits(from.Y, 14);
+                b.Bits(1, 1);
+                foreach (LogoOutline.Point to in outline)
+                {
+                    int dx = to.X - from.X, dy = to.Y - from.Y;
+                    from = to;
+                    if (dx == 0 && dy == 0) continue;
+                    b.Bits(0b11, 2);                                                // straight line
+                    b.Bits(12 - 2, 4);
+                    if (dx != 0 && dy != 0)
                     {
-                        textures[U16(at)] = (Encoding.ASCII.GetString(movie, at + 11, movie[at + 10]), U16(at + 6), U16(at + 8));
+                        b.Bits(1, 1);
+                        b.Bits(dx, 12);
+                        b.Bits(dy, 12);
                     }
-                    else if (type == 39)                    // clip
+                    else
                     {
-                        foreach ((int inner, int p, int _) in Tags(movie, at + 4, at + length))
-                            if (inner == 26 && (movie[p] & 2) != 0 && !shownBy.ContainsKey(U16(at))) shownBy[U16(at)] = U16(p + 3);
-                    }
-                    else if (type == 2)                     // shape
-                    {
-                        var bits = new Bits(movie, at + 2);
-                        (int left, int top) = bits.Rectangle();
-                        int p = bits.Byte;
-                        if (movie[p] == 0 || (movie[p + 1] & 0xF0) != 0x40) continue;      // not filled with a picture
-                        (double scaleX, double scaleY, int moveX, int moveY) = new Bits(movie, p + 4).Matrix();
-                        if (scaleX > 0 && scaleY > 0) fills[U16(at)] = (U16(p + 2), (left - moveX) / scaleX, (top - moveY) / scaleY);
+                        b.Bits(dx == 0 ? 0b01 : 0b00, 2);
+                        b.Bits(dx == 0 ? dy : dx, 12);
                     }
                 }
             }
-            catch (Exception e) when (e is IndexOutOfRangeException || e is ArgumentException)
-            {
-                throw new InvalidDataException("The HUD movie is damaged.");
-            }
-
-            var icons = new Dictionary<string, HudIcon>(StringComparer.OrdinalIgnoreCase);
-            foreach (KeyValuePair<int, string> name in names)
-            {
-                if (!name.Value.StartsWith("RADIO_", StringComparison.OrdinalIgnoreCase)) continue;
-                if (!shownBy.TryGetValue(name.Key, out int shape) || !fills.TryGetValue(shape, out var fill) || !textures.TryGetValue(fill.Texture, out var texture)) continue;
-                // Shapes are placed by hand, a few pixels off; the tiles themselves are on a grid.
-                int x = (int)Math.Round(fill.X / IconSize) * IconSize, y = (int)Math.Round(fill.Y / IconSize) * IconSize;
-                if (x >= 0 && y >= 0 && x + IconSize <= texture.Width && y + IconSize <= texture.Height) icons[name.Value] = new HudIcon(texture.Name, x, y);
-            }
-            return icons;
-
-            int U16(int at) => movie[at] | movie[at + 1] << 8;
+            b.Bits(0, 6);
+            b.Align();
+            return b.ToArray();
         }
 
-        private static IEnumerable<(int Type, int At, int Length)> Tags(byte[] b, int at, int end)
+        private static List<(int Id, string Name)> Exports(byte[] b, Tag t)
         {
-            while (at + 2 <= end)
+            var result = new List<(int, string)>();
+            int p = t.At + 2;
+            for (int i = U16(b, t.At); i > 0; i--)
             {
-                int head = b[at] | b[at + 1] << 8, length = head & 63;
+                int end = p + 2 < t.End ? Array.IndexOf(b, (byte)0, p + 2, t.End - p - 2) : -1;
+                if (end < 0) throw new InvalidDataException("The HUD movie is damaged.");
+                result.Add((U16(b, p), Encoding.ASCII.GetString(b, p + 2, end - p - 2)));
+                p = end + 1;
+            }
+            return result;
+        }
+
+        /// <summary>Lists tags up to and including the end tag. What follows it is not part of the movie.</summary>
+        private static List<Tag> Tags(byte[] b, int at, int end)
+        {
+            var result = new List<Tag>();
+            while (true)
+            {
+                int start = at, head = U16(b, at), length = head & 63;
                 at += 2;
                 if (length == 63)
                 {
-                    length = b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24;
+                    length = U16(b, at) | U16(b, at + 2) << 16;
                     at += 4;
                 }
-                if (length < 0 || length > end - at) throw new InvalidDataException("The HUD movie is damaged.");
-                yield return (head >> 6, at, length);
-                if (head >> 6 == 0) yield break;
+                if (length < 0 || at > end || length > end - at) throw new InvalidDataException("The HUD movie is damaged.");
+                result.Add(new Tag(head >> 6, start, at, at + length));
+                if (head >> 6 == 0) return result;
                 at += length;
             }
         }
 
-        /// <summary>Reads the format's bit-packed fields.</summary>
-        private sealed class Bits
+        private static int U16(byte[] b, int at) => at + 2 <= b.Length ? b[at] | b[at + 1] << 8 : throw new InvalidDataException("The HUD movie is damaged.");
+
+        private readonly struct Tag
         {
-            private readonly byte[] _b;
-            private int _bit;
+            public Tag(int type, int start, int at, int end) { Type = type; Start = start; At = at; End = end; }
+            public int Type { get; }
+            public int Start { get; }
+            public int At { get; }
+            public int End { get; }
+        }
 
-            public Bits(byte[] b, int at) { _b = b; _bit = at * 8; }
+        private sealed class BitWriter
+        {
+            private readonly List<byte> _bytes = new List<byte>();
+            private int _free;      // unused bits in the last byte
 
-            /// <summary>The next whole byte.</summary>
-            public int Byte => (_bit + 7) / 8;
-
-            private int Next(int count)
+            public void Bits(int value, int count)
             {
-                int v = 0;
-                for (; count > 0; count--, _bit++) v = v << 1 | _b[_bit >> 3] >> (7 - (_bit & 7)) & 1;
-                return v;
-            }
-
-            private int Signed(int count)
-            {
-                int v = Next(count);
-                return count > 0 && v >> (count - 1) != 0 ? v - (1 << count) : v;
-            }
-
-            public (int Left, int Top) Rectangle()
-            {
-                int n = Next(5), left = Signed(n);
-                Signed(n);
-                int top = Signed(n);
-                Signed(n);
-                return (left, top);
-            }
-
-            public (double ScaleX, double ScaleY, int MoveX, int MoveY) Matrix()
-            {
-                double x = 1, y = 1;
-                if (Next(1) != 0)
+                while (count-- > 0)
                 {
-                    int n = Next(5);
-                    x = Signed(n) / 65536.0;
-                    y = Signed(n) / 65536.0;
+                    if (_free == 0) { _bytes.Add(0); _free = 8; }
+                    _free--;
+                    _bytes[_bytes.Count - 1] |= (byte)((value >> count & 1) << _free);
                 }
-                if (Next(1) != 0)
-                {
-                    int n = Next(5);
-                    Signed(n);
-                    Signed(n);
-                }
-                int m = Next(5), moveX = Signed(m);
-                return (x, y, moveX, Signed(m));
             }
+
+            public void Align() => _free = 0;
+            public void Byte(int value) => Bits(value & 0xFF, 8);
+            public byte[] ToArray() => _bytes.ToArray();
         }
     }
 }

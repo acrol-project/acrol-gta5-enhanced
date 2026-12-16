@@ -1,30 +1,34 @@
-# The radio wheel and the community HUD: what is possible
+# The radio wheel: how ACROL adds stations, and the limits
 
-Looked at on game build 1.0.1158.16, with the community `hud.gfx` and `hud.ytd` that add slots for extra stations. "Read" means read from the files, "reported" means said by other modders, "open" means nobody here has tested it.
+Looked at on game build 1.0.1158.16. "Read" means read from the files, "reported" means said by other modders, "open" means nobody here has seen it in the game yet.
 
-## How it works
+## How the wheel works
 
-- `hud.gfx` is a Flash movie. It holds one exported clip per station, named like the slot in the station's settings, for example `RADIO_49_COMMUNITYSLOT`. (read)
-- Each clip shows one tile of 128x128 pixels from a texture in `hud.ytd`. There are five textures of 512x512, 16 tiles each. (read)
+- `hud.gfx`, inside `update.rpf`, is a Flash movie. It holds one exported clip per station, named like the station's entry in the radio data, for example `RADIO_01_CLASS_ROCK`. (read)
 - The game sends the wheel a list of station names. The wheel's script looks up the clip with each name and places it on the circle. (read)
-- The script that draws the wheel is the same in the community file as in the game's own. Only icons were added. (read)
+- The game's own clips show a piece of a texture from `hud.ytd`. A clip may show a vector shape just as well; the HUD has many of those in other places. (read)
 
-## What we can do
+## What ACROL does
 
-| | How | State |
-|---|---|---|
-| Replace the icon of a slot | Draw on its tile | Done by `sync`, not yet seen in the game |
-| Use colour | Tiles hold colour; mods with coloured wheels exist | Works in the file; flat white fits the other icons best |
-| Use more than our 15 slots | The file has 79 station names, most of them reserved for other mods' stations. One of a mod that is not installed could be borrowed | Possible, but collides when that mod is installed later. Not planned |
-| Add new slots | Add clips to the movie and a sixth texture. The format has plenty of room: numbers go to 65,535 and about 1,800 are used | Possible, not built. Our pack would then have to replace `hud.gfx` too |
-| Change how the wheel looks or moves | Change the script in the movie | Possible in principle, but every change of the game's own HUD would mean doing it again. Not planned |
+For each station, `sync` adds one clip to the player's own `hud.gfx`, named `RADIO_100_ACROL`, `RADIO_101_ACROL` and so on. The clip shows a white vector shape traced from the station's `logoMono`. Everything else in the movie stays as it is, byte for byte, and `uninstall` restores the file exactly.
 
-The HUD's author says on its download page that everyone may use the file without asking. ACROL still does not ship it.
+- No community HUD and no texture change is needed.
+- If another mod's HUD is in the `mods` copy, ours is added to that one. Both keep working.
+- The file is made on the player's machine from their own game. ACROL does not ship any part of it.
+
+State: checked in the files, **open in the game**. That covers three things: that the game accepts the changed movie, names of our own, and vector icons.
+
+## Where it is written
+
+Into the copy of `update.rpf` in the `mods` folder, never into the original. Carrying HUD files in our own pack as an overlay was tried first and does not work: the pack loaded, but the game kept showing the HUD from `update.rpf`.
+
+The original archive is encrypted. ACROL does not decrypt it; the player's own OpenRAGE makes the copy. From then on ACROL changes the copy itself:
+
+- The file around `hud.gfx` is 83 MB, and OpenRAGE moves all of it each time `hud.gfx` grows. The archive would reach its maximum of 4 GB after about ten changes. So `sync` has the HUD stored once with 400 KB to spare, and later replaces it in place.
 
 ## Known limits
 
-- **15 slots for ACROL today:** 49 to 56, 59 and 30 to 35. The last six are used by a known radio pack, so they are handed out last.
-- **Number of icons on the wheel.** The script has no maximum (read). One player with about 57 stations reported seeing only 40 icons, "off" included. If that holds, the limit is in the game's own code, where we cannot change it. (reported, open on Enhanced)
+- **Number of icons on the wheel.** The script has no maximum (read). One player with about 57 stations reported seeing only 40 icons, "off" included. If that holds, the limit is in the game's own code, where we cannot change it. The game has 27 stations, so about 12 of ours would be visible; `sync` says so when there are more. (reported, open on Enhanced)
 - **Icons shrink when there are many.** The circle has a fixed size. Calculated from the script, in pixels on a 720-line screen:
 
   | Stations | Icon size |
@@ -35,21 +39,12 @@ The HUD's author says on its download page that everyone may use the file withou
   | 40 | 36 |
   | 60 | 25 |
 
-- **Sharpness.** A tile is 128 pixels wide and a full-size icon covers 64 pixels of 720 lines. That is exact at 1440 lines and somewhat soft at 2160.
-- **Fine detail is lost.** The texture format allows four shades along one colour line in every 4x4 pixels. Simple shapes look right; photos do not.
-- **One HUD at a time.** Two mods that replace `hud.ytd` cannot both win. `sync` draws on whatever HUD is in the player's `mods` copy of `update.rpf`, so run it again after changing that HUD.
-- **Names:** a station whose slot is not in the movie has no icon, and modders report that it can disturb the wheel.
-
-## How `sync` installs the icons
-
-It reads `hud.gfx` to find the tile of each slot, draws the logos on a copy of `hud.ytd`, and puts that copy in ACROL's own pack, declared as an overlay. The player's `update.rpf` is only read.
-
-The game's own packs load archives in the same way, but we have not found one that replaces the HUD like this. **Whether the game accepts it for the HUD is open.** If it does not, the other way is to change `hud.ytd` in the `mods` copy of `update.rpf`, as HUD mods do.
-
-`sync --no-logos` leaves the wheel alone.
+- **One colour.** Icons are plain white, like the game's. Pixels of the logo count as light or dark, with nothing in between. Shades and colours are lost.
+- **Detail.** Outlines are limited to 400 corners; the game's own shapes have up to about 200. For very busy logos the smallest parts are dropped. Very small parts (under about 1.5 pixels of 128x128) are always dropped.
+- **After a game update** the copy is outdated. `sync` notices and asks for it to be deleted; the next `sync` makes a new one.
+- **After installing another HUD mod**, run `sync` again.
 
 ## Sources
 
-- [Community hud.gfx for add-on radio stations](https://www.gta5-mods.com/tools/community-hud-gfx-for-add-on-radio-stations), by WildBrick142: free slots, permission, and the comment about 40 icons.
-- [Colored Radio Wheel](https://www.gta5-mods.com/misc/colored-radio-wheel-w-blonded-and-lsur): coloured icons, and stations without an icon.
+- [Community hud.gfx for add-on radio stations](https://www.gta5-mods.com/tools/community-hud-gfx-for-add-on-radio-stations), by WildBrick142: the comment about 40 icons. ACROL used this file's slots in its first tests.
 - Our own reading of the installed files.
