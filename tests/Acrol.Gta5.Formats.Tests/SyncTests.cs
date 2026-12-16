@@ -37,7 +37,7 @@ public sealed class SyncTests : IDisposable
 
     private const string OneSong = """ "tracks": [ { "id": "aa", "file": "audio/a.ogg", "title": "T", "artist": "A" } ], """;
 
-    private string WritePack(string id, string content = OneSong, bool built = true, string? fileName = null, byte[]? audio = null)
+    private string WritePack(string id, string content = OneSong, bool built = true, string? fileName = null, byte[]? audio = null, char hash = '0')
     {
         string file = Path.Combine(Stations, (fileName ?? id) + ".radiopack");
         using ZipArchive zip = ZipFile.Open(file, ZipArchiveMode.Create);
@@ -48,7 +48,7 @@ public sealed class SyncTests : IDisposable
         }
         content = content.Replace(".ogg\"", ".ogg\", \"durationMs\": 4000, \"loudnessLufs\": -16, \"truePeakDb\": -9");
         string build = built ? $$"""
-            , "build": { "tool": "test", "toolVersion": "1", "date": "2026-01-01T00:00:00Z", "contentHash": "sha256:{{new string('0', 64)}}", "loudnessTargetLufs": -16 }
+            , "build": { "tool": "test", "toolVersion": "1", "date": "2026-01-01T00:00:00Z", "contentHash": "sha256:{{new string(hash, 64)}}", "loudnessTargetLufs": -16 }
             """ : "";
         Add("station.json", Encoding.UTF8.GetBytes($$"""{ "specVersion": "1.0", "id": "{{id}}", "name": "Station {{id}}", {{content}} "logo": "logo.png"{{build}} }"""));
         Add("audio/a.ogg", audio ?? Tone);
@@ -334,6 +334,100 @@ public sealed class SyncTests : IDisposable
         Assert.Contains("ASI loader", _log.ToString());
         Assert.Contains("OpenRPF.asi", _log.ToString());
         Assert.Contains("rpf.cache.disable", _log.ToString());
+    }
+
+    /// <summary>Runs status and returns what it printed. It must never change a file.</summary>
+    private string Status(bool fine)
+    {
+        Dictionary<string, DateTime> Files() => Directory.GetFiles(_root, "*", SearchOption.AllDirectories).ToDictionary(f => f, File.GetLastWriteTimeUtc);
+        var text = new StringWriter();
+        Dictionary<string, DateTime> before = Files();
+        bool result = new StatusCommand(text) { StationsFolder = Stations, GameFolder = Game }.Run();
+        Assert.Equal(before, Files());
+        Assert.True(fine == result, text.ToString());
+        return text.ToString();
+    }
+
+    private FakeGame WriteReadyGame()
+    {
+        FakeGame game = WriteGame();
+        foreach (string name in new[] { "OpenRPF.asi", "version.dll", "rpf.cache.disable" }) File.WriteAllText(Path.Combine(Game, name), "");
+        return game;
+    }
+
+    [Fact]
+    public void Status_compares_the_stations_folder_with_the_game()
+    {
+        FakeGame game = WriteReadyGame();
+        Assert.Contains("No stations.", Status(true));
+        string one = WritePack("one");
+        Assert.Contains("Station one: new", Status(false));
+        WritePack("two");
+        Assert.True(Sync(game));
+        Assert.Contains("Everything is up to date.", Status(true));
+
+        File.Delete(one);
+        WritePack("one", hash: '1');
+        WritePack("three");
+        string text = Status(false);
+        Assert.Contains("1. Station one: changed", text);
+        Assert.Contains("2. Station two: in the game, up to date", text);
+        Assert.Contains("Station three: new", text);
+        Assert.Contains("acrol gta5 sync", text);
+
+        File.Delete(one);
+        Assert.Contains("Station one: in the game, but there is no usable pack", Status(false));
+        File.WriteAllText(one, "damaged");
+        Assert.Contains("one.radiopack", Status(false));
+        File.Delete(one);
+        Assert.True(Sync(game));
+        Status(true);
+        Assert.True(Command(game).Uninstall());
+        Assert.Contains("Station two: new", Status(false));
+    }
+
+    [Fact]
+    public void Status_notices_a_broken_setup()
+    {
+        FakeGame game = WriteReadyGame();
+        WritePack("one");
+        Assert.True(Sync(game));
+
+        File.Delete(Path.Combine(Game, "OpenRPF.asi"));
+        Assert.Contains("OpenRPF.asi is not", Status(false));
+        File.WriteAllText(Path.Combine(Game, "OpenRPF.asi"), "");
+        File.Delete(Path.Combine(Game, "rpf.cache.disable"));
+        Assert.Contains("Note: ", Status(true));
+
+        byte[] hud = game.ReadCopy(FakeGame.Hud), list = game.ReadCopy(FakeGame.List);
+        game.Put("update/update.rpf/" + FakeGame.Hud, FakeGame.Movie());
+        Assert.Contains("icons are missing", Status(false));
+        game.Put("update/update.rpf/" + FakeGame.Hud, hud);
+        game.Put("update/update.rpf/" + FakeGame.List, Encoding.UTF8.GetBytes(FakeGame.DlcList));
+        Assert.Contains("does not name", Status(false));
+        game.Put("update/update.rpf/" + FakeGame.List, list);
+        Status(true);
+
+        byte[] copy = File.ReadAllBytes(game.Copy);
+        File.WriteAllText(game.Copy, "damaged");
+        Assert.Contains("cannot be checked", Status(false));
+        File.Delete(game.Copy);
+        Assert.Contains("is missing", Status(false));
+        File.WriteAllBytes(game.Copy, copy);
+        File.WriteAllText(game.Original, "the game was updated");
+        Assert.Contains("updated", Status(false));
+    }
+
+    [Fact]
+    public void Status_copes_with_the_record_of_an_earlier_version()
+    {
+        FakeGame game = WriteReadyGame();
+        WritePack("one");
+        Assert.True(Sync(game));
+        SyncState state = SyncState.Load(Stations);
+        state.Installed = null;
+        state.Save(Stations);
+        Assert.Contains("1. Station one: in the game; not known", Status(false));
     }
 
     [Theory]

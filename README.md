@@ -29,6 +29,14 @@ It shows what each station will get, compiles everything, and asks before writin
 - `mods\update\x64\dlcpacks\acrol\dlc.rpf`: your stations.
 - `mods\update\update.rpf`: a copy of the game's own file (3 GB), made the first time. ACROL adds one line to its `dlclist.xml`, so that the game loads the stations, and one icon per station to its `hud.gfx`.
 
+To see which stations are in the game, which have changed since, and whether anything in the setup is missing or outdated:
+
+```
+acrol gta5 status
+```
+
+It changes nothing.
+
 To take ACROL out of the game:
 
 ```
@@ -37,7 +45,7 @@ acrol gta5 uninstall
 
 This removes the stations, and restores both files inside the copy of `update.rpf`. The copy itself stays, because other mods may use it. Your `.radiopack` files stay too.
 
-**After a game update**, `sync` tells you that the copy is outdated. Delete `mods\update\update.rpf` and run `sync` again.
+**After a game update**, `status` and `sync` tell you that the copy is outdated. Delete `mods\update\update.rpf` and run `sync` again.
 
 Sound is brought to the level of the game's own stations, which is louder than that of a built pack. An author's `gainDb` still counts.
 

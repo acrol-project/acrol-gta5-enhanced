@@ -64,7 +64,7 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
         bool setupChanges = setup.Prepare(icons), firstCopy = setup.NeedsCopy;
         if (firstCopy) game!.CheckSpaceForCopy();
 
-        List<string> missing = game!.Missing().ToList();
+        List<string> missing = game!.Missing().Concat(game.Notes()).ToList();
         if (missing.Count > 0) output.WriteLine("Check before playing:");
         foreach (string m in missing) output.WriteLine("  - " + m);
         output.WriteLine("In the game's mods folder, this " + (DryRun ? "would be" : "will be") + " written:");
@@ -97,6 +97,7 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
             if (Directory.Exists(Path.GetDirectoryName(temporary))) Directory.Delete(Path.GetDirectoryName(temporary)!, recursive: true);
         }
         state.GameUpdate = game.UpdateVersion();
+        state.Installed = packs.ToDictionary(p => p.Pack.Id, p => new InstalledStation(state.Places[p.Pack.Id], p.Pack.Name, p.Pack.Build!.ContentHash));
         state.Save(StationsFolder);
         output.WriteLine("Installed. Start the game in Story Mode to hear it.");
         return true;
@@ -155,30 +156,12 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
     private List<(string Path, StationPack Pack)> LoadPacks()
     {
         if (!Directory.Exists(StationsFolder)) throw new SyncException($"There is no stations folder at \"{StationsFolder}\". Create it and put your .radiopack files in it, or pass another with --stations.");
-        string[] files = Directory.GetFiles(StationsFolder, "*" + AcrolInfo.PackExtension).Order(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (files.Length == 0) throw new SyncException($"There is no {AcrolInfo.PackExtension} file in \"{StationsFolder}\". Make one with: acrol build <folder>. To take ACROL out of the game, run: acrol gta5 uninstall");
-
+        PackFolder folder = PackFolder.Read(StationsFolder);
+        if (folder.IsEmpty) throw new SyncException($"There is no {AcrolInfo.PackExtension} file in \"{StationsFolder}\". Make one with: acrol build <folder>. To take ACROL out of the game, run: acrol gta5 uninstall");
         // One bad pack stops everything: leaving it out would silently remove a station that is already in the game.
-        bool failed = false;
-        var packs = new List<(string Path, StationPack Pack)>();
-        foreach (string file in files)
-        {
-            LoadResult result = PackLoader.Load(file);
-            string name = Path.GetFileName(file);
-            foreach (Diagnostic d in result.Diagnostics.Where(d => d.Severity == Severity.Error)) output.WriteLine($"{name}: {d}");
-            if (result.Pack is not { } pack) failed = true;
-            else if (!pack.IsBuilt) Fail($"{name} is not built. Run: acrol build <its folder>");
-            else if (packs.FirstOrDefault(p => p.Pack.Id == pack.Id).Path is { } other) Fail($"{name} and {Path.GetFileName(other)} are both the station \"{pack.Id}\". Keep one.");
-            else packs.Add((file, pack));
-        }
-        if (failed) throw new SyncException("Fix or remove these packs first. Nothing was installed.");
-        return packs;
-
-        void Fail(string message)
-        {
-            output.WriteLine(message);
-            failed = true;
-        }
+        foreach (string problem in folder.Problems) output.WriteLine(problem);
+        if (folder.Problems.Count > 0) throw new SyncException("Fix or remove these packs first. Nothing was installed.");
+        return folder.Packs;
     }
 
     private void Build(RadioDlcPackWriter writer, string file)

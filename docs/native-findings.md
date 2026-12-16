@@ -23,7 +23,7 @@ What we have observed ourselves, in our own words. Each entry states the game bu
 | Does an unencrypted archive load? | Yes for a root archive: the `mods` copy of `update.rpf` carries the `OPEN` marker in its header and loads. The reference pack itself carries the same marker value as the original `update.rpf`, so an unencrypted DLC pack is not tested yet. | 1.0.1158.16 |
 | Do DJ talk-over, ads and idents work for an add-on station? | Ads, idents and DJ clips between songs: yes, as separate files chosen by the game. DJ lines over songs: not achieved, parked (see below). | 1.0.1158.16 |
 | How many wheel slots are there, and how do icons attach? | Six add-on stations coexist with the stock ones. Icons and wheel layout come from replacement `hud.gfx` and `hud.ytd` files, not from the pack. Each station's settings carry a slot name of the form `RADIO_30_COMMUNITYSLOT`. The maximum is not known. | 1.0.1158.16 |
-| Do engine state, muffling and NPC playback behave as for stock stations? | Engine cut-off and muffling: yes. NPC playback: not checked. | 1.0.1158.16 |
+| Do engine state, muffling and NPC playback behave as for stock stations? | Engine cut-off and muffling: yes. NPC playback: not checked, and not planned: hearing one is a matter of chance. | 1.0.1158.16 |
 | Is there a lighter registration path than a full copy of `update.rpf`? | Open. Registration needed one line in `dlclist.xml`, which made a 3 GB copy of `update.rpf` in `mods`. | 1.0.1158.16 |
 
 ## Shape of a working add-on pack

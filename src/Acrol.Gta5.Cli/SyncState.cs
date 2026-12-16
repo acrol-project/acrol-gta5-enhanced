@@ -2,6 +2,9 @@ using System.Text.Json;
 
 namespace Acrol.Gta5.Cli;
 
+/// <summary>A station as the last sync put it into the game. Name and hash are null when that was not recorded.</summary>
+internal sealed record InstalledStation(int Place, string? Name, string? ContentHash);
+
 /// <summary>What sync remembers between runs, in a small file in the stations folder.</summary>
 internal sealed class SyncState
 {
@@ -20,6 +23,9 @@ internal sealed class SyncState
 
     /// <summary>Place of each station on the wheel, from 1, by station id. Adding a station never moves another.</summary>
     public Dictionary<string, int> Places { get; set; } = [];
+
+    /// <summary>What the last sync installed, by station id, or null when an earlier version of ACROL did it.</summary>
+    public Dictionary<string, InstalledStation>? Installed { get; set; }
 
     public static SyncState Load(string folder)
     {

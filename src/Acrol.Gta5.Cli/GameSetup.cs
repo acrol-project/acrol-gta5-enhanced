@@ -48,6 +48,26 @@ internal sealed class GameSetup(GameInstall game, Func<IArchiveTool> tool)
         return ListChanges || HudChanges;
     }
 
+    /// <summary>Whether our changes are still in the copy; another mod or tool may have replaced the files. Needs no OpenRAGE.</summary>
+    /// <returns>What is wrong, or null.</returns>
+    public static string? Check(GameInstall game, IEnumerable<int> places)
+    {
+        if (!File.Exists(game.UpdateCopy)) return @"mods\update\update.rpf is missing, so the game does not load the stations.";
+        try
+        {
+            using FileStream s = File.OpenRead(game.UpdateCopy);
+            var archive = new Rpf7Archive(s);
+            if (archive.Read(ListPath) is not { } list || AddLine(Encoding.Latin1.GetString(list)) != Encoding.Latin1.GetString(list))
+                return @"mods\update\update.rpf does not name the ACROL pack, so the game does not load the stations.";
+            List<string> icons = archive.Read(HudPath) is { } hud ? HudMovie.StationIcons(hud) : [];
+            return places.All(p => icons.Contains(HudMovie.StationName(p))) ? null : @"Station icons are missing from mods\update\update.rpf. Another HUD mod may have replaced them.";
+        }
+        catch (Exception e) when (e is EncryptedArchiveException or InvalidDataException or SyncException)
+        {
+            return $@"mods\update\update.rpf cannot be checked: {e.Message}";
+        }
+    }
+
     private bool HudChanges => !_newHud!.AsSpan().SequenceEqual(_hud);
     private bool ListChanges => !_newList!.AsSpan().SequenceEqual(_list);
 

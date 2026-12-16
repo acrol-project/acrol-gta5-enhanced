@@ -35,6 +35,11 @@ public sealed class GameInstall
     {
         if (!Loaders.Any(f => File.Exists(Path.Combine(Folder, f)))) yield return "No ASI loader was found in the game folder. OpenRPF needs one.";
         if (!File.Exists(Path.Combine(Folder, "OpenRPF.asi"))) yield return "OpenRPF.asi is not in the game folder. Without it the game ignores the mods folder.";
+    }
+
+    /// <summary>What may matter, but is not known to.</summary>
+    public IEnumerable<string> Notes()
+    {
         if (!File.Exists(Path.Combine(Folder, "rpf.cache.disable")))
             yield return "There is no file named rpf.cache.disable in the game folder. ACROL was only tested with it: if the stations do not show up, create it, empty.";
     }
