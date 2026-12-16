@@ -226,6 +226,12 @@ namespace Acrol.Gta5.Formats
         /// <summary>First number used for track text. Must not collide with numbers used by the game or other packs.</summary>
         public int FirstTextId { get; set; } = 31000;
 
+        /// <summary>
+        /// A complete replacement for the game's HUD textures (hud.ytd), which hold the wheel icons, as a resource with header.
+        /// Null leaves the HUD alone.
+        /// </summary>
+        public byte[]? HudTextures { get; set; }
+
         private string WavePack => "dlc_" + _pack;
 
         public void WriteToFile(string path)
@@ -274,6 +280,13 @@ namespace Acrol.Gta5.Formats
 
             byte[] lang = LanguageArchive(cueIds);
             foreach (string language in Languages) rpf.AddFile($"x64/data/lang/{language}dlc.rpf", lang);
+
+            if (HudTextures != null)
+            {
+                var hud = new Rpf7Writer();
+                hud.AddResource("hud.ytd", HudTextures);
+                rpf.AddFile($"x64/data/cdimages/{_pack}_hud.rpf", hud.ToArray());
+            }
 
             rpf.Write(output);
         }
@@ -518,6 +531,8 @@ namespace Acrol.Gta5.Formats
                 $"{_pack}:/%PLATFORM%/audio/sfx/{WavePack}|AUDIO_WAVEPACK|false"
             };
             if (HasDjLines) files.Insert(3, $"{_pack}:/%PLATFORM%/audio/{_pack}_speech.dat|AUDIO_SPEECHDATA|false");
+            // "overlay": its files take the place of files with the same name.
+            if (HudTextures != null) files.Add($"{_pack}:/%PLATFORM%/data/cdimages/{_pack}_hud.rpf|RPF_FILE|true|true");
             var sb = new StringBuilder();
             sb.Append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<CDataFileMgr__ContentsOfDataFileXml>\n  <disabledFiles />\n  <includedXmlFiles />\n  <dataFiles>\n");
             foreach (string f in files)
@@ -526,7 +541,7 @@ namespace Acrol.Gta5.Formats
                 sb.Append("    <Item>\n")
                   .Append($"      <filename>{p[0]}</filename>\n")
                   .Append($"      <fileType>{p[1]}</fileType>\n")
-                  .Append("      <overlay value=\"false\" />\n      <disabled value=\"true\" />\n")
+                  .Append($"      <overlay value=\"{(p.Length > 3 ? p[3] : "false")}\" />\n      <disabled value=\"true\" />\n")
                   .Append($"      <persistent value=\"{p[2]}\" />\n")
                   .Append("    </Item>\n");
             }

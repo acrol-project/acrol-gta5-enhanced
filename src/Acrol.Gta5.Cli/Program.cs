@@ -18,6 +18,7 @@ static int Help(TextWriter output, int exitCode)
     output.WriteLine("      --game <folder>        The game folder. Default: found through the Rockstar Games Launcher.");
     output.WriteLine("      --dry-run              Show what would happen and write nothing.");
     output.WriteLine("      --output <file>        Write the compiled pack to a file and leave the game alone.");
+    output.WriteLine("      --no-logos             Leave the icons of the radio wheel as they are.");
     output.WriteLine("      --yes                  Install without asking.");
     output.WriteLine();
     output.WriteLine("Exit code: 0 done, 1 not done, 2 wrong usage.");
@@ -35,7 +36,7 @@ static Dictionary<string, string>? ReadOptions(string[] options)
             if (++i == options.Length) return null;
             value = options[i];
         }
-        else if (name is not ("--dry-run" or "--yes")) return null;
+        else if (name is not ("--dry-run" or "--yes" or "--no-logos")) return null;
         if (!result.TryAdd(name, value)) return null;
     }
     return result;
@@ -55,7 +56,8 @@ static int Sync(Dictionary<string, string> options)
         StationsFolder = options.GetValueOrDefault("--stations") ?? SyncCommand.DefaultStationsFolder,
         GameFolder = options.GetValueOrDefault("--game"),
         OutputFile = options.GetValueOrDefault("--output"),
-        DryRun = options.ContainsKey("--dry-run")
+        DryRun = options.ContainsKey("--dry-run"),
+        Logos = !options.ContainsKey("--no-logos")
     };
     try
     {

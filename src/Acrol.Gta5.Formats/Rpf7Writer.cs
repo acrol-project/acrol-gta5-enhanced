@@ -7,7 +7,7 @@ using System.Text;
 namespace Acrol.Gta5.Formats
 {
     /// <summary>
-    /// Writes an unencrypted, uncompressed RPF7 archive. Write-only: this code never reads game archives.
+    /// Writes an unencrypted, uncompressed RPF7 archive.
     /// </summary>
     public sealed class Rpf7Writer
     {
@@ -25,13 +25,26 @@ namespace Acrol.Gta5.Formats
             AddFile(path, data.LongLength, s => s.Write(data, 0, data.Length));
         }
 
+        /// <summary>Adds a resource, such as a texture dictionary, from its file with header. It is stored as it is.</summary>
+        public void AddResource(string path, byte[] data)
+        {
+            if (data == null) throw new ArgumentNullException(nameof(data));
+            if (data.Length < 16 || Encoding.ASCII.GetString(data, 0, 4) != "RSC7") throw new ArgumentException("Not a resource.", nameof(data));
+            if (data.Length >= 0xFFFFFF) throw new ArgumentException("The resource is too large.", nameof(data));
+            Add(path, new Source(data.Length, s => s.Write(data, 0, data.Length)) { Pages = (BitConverter.ToUInt32(data, 8), BitConverter.ToUInt32(data, 12)) });
+        }
+
         /// <summary>Adds a file whose content is produced when the archive is written.</summary>
         public void AddFile(string path, long length, Action<Stream> write)
         {
-            if (path == null) throw new ArgumentNullException(nameof(path));
             if (write == null) throw new ArgumentNullException(nameof(write));
             if (length < 0 || length > uint.MaxValue) throw new ArgumentOutOfRangeException(nameof(length), "A file in an RPF7 archive must be smaller than 4 GB.");
+            Add(path, new Source(length, write));
+        }
 
+        private void Add(string path, Source source)
+        {
+            if (path == null) throw new ArgumentNullException(nameof(path));
             string[] parts = path.Replace('\\', '/').Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length == 0) throw new ArgumentException("Path is empty.", nameof(path));
 
@@ -53,7 +66,7 @@ namespace Acrol.Gta5.Formats
 
             string name = parts[parts.Length - 1];
             if (dir.Children.Any(c => SameName(c.Name, name))) throw new ArgumentException($"'{path}' was already added.", nameof(path));
-            dir.Children.Add(new Node(name, new Source(length, write)));
+            dir.Children.Add(new Node(name, source));
         }
 
         /// <summary>Total size in bytes of the archive that <see cref="Write"/> will produce.</summary>
@@ -89,6 +102,14 @@ namespace Acrol.Gta5.Formats
                         w.Write(DirectoryMarker);
                         w.Write((uint)e.FirstChildIndex);
                         w.Write((uint)e.Children.Count);
+                    }
+                    else if (e.Source!.Pages is (uint system, uint graphics))
+                    {
+                        w.Write((ushort)e.NameOffset);
+                        WriteUInt24(w, (uint)e.Source.Length);
+                        WriteUInt24(w, (uint)e.BlockOffset | 0x800000);     // marks a resource
+                        w.Write(system);
+                        w.Write(graphics);
                     }
                     else
                     {
@@ -148,7 +169,7 @@ namespace Acrol.Gta5.Formats
             foreach (Node e in entries.Where(n => !n.IsDirectory))
             {
                 long block = position / BlockSize;
-                if (block > 0xFFFFFF) throw new InvalidOperationException("Archive is too large.");
+                if (block > 0x7FFFFF) throw new InvalidOperationException("Archive is too large.");
                 e.BlockOffset = (int)block;
                 position = RoundUp(position + e.Source!.Length);
             }
@@ -183,6 +204,9 @@ namespace Acrol.Gta5.Formats
             public Source(long length, Action<Stream> write) { Length = length; Write = write; }
             public long Length { get; }
             public Action<Stream> Write { get; }
+
+            /// <summary>Sizes of a resource's two parts in memory, as its header states them. Null for other files.</summary>
+            public (uint System, uint Graphics)? Pages { get; set; }
         }
 
         private sealed class Node

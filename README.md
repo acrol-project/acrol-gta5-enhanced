@@ -26,7 +26,11 @@ Sound is brought to the level of the game's own stations, which is louder than t
 
 Each station keeps its place on the wheel: the places are remembered in `gta5-enhanced-slots.json` in the stations folder, and you can edit that file. There are 15 places.
 
-Not supported yet: your own wheel logo, scheduling wishes (`rotation`, `weight`), and DJ clips about one particular song.
+A station's `logoMono` (or else its small colour logo) is drawn on its place on the wheel. For that, `sync` reads the HUD textures in your `mods` copy of `update.rpf` and puts a changed copy in ACROL's pack. This is new and not yet confirmed in the game; `--no-logos` turns it off. See [docs/hud-limits.md](docs/hud-limits.md).
+
+The compiled pack contains your stations' music and a copy of your HUD textures, so do not share it. Share `.radiopack` files you have the rights to instead.
+
+Not supported yet: scheduling wishes (`rotation`, `weight`), and DJ clips about one particular song.
 
 ACROL never modifies the game's original files. It only writes inside the `mods` folder.
 
@@ -45,7 +49,7 @@ More prerequisites may be added as development progresses.
 
 - **First version:** stations with music, idents, adverts and DJ clips **between** songs, with title and artist on screen.
 - **Later:** DJ talking **over** the start and end of songs. The data can be written, but the game has not played it in our tests. See [docs/native-findings.md](docs/native-findings.md).
-- **Later:** custom wheel logos, automatic registration, character reactions to the music.
+- **Later:** automatic registration, character reactions to the music.
 
 ## Building
 

@@ -144,7 +144,10 @@ First station made with `acrol build` and `acrol gta5 sync` (three songs, one DJ
 ## Wheel icons
 
 - The community `hud.ytd` holds five 512x512 sheets (BC1, one mip level) named `gtav_radio_stations_texture_512` and `..._texture02_512` to `..._texture05_512`. Each is a grid of 4 by 4 icons of 128x128, white on black. The free slots are tiles with the text `COMMUNITY SLOT NN`.
-- So a station's own icon means drawing over its tile in the player's `mods` copy of that file, inside `update.rpf`. Nothing in an add-on pack is known to do it. Not tried yet.
+- Tiles are opaque: white on solid black, pixel data in plain order, no tiling.
+- `hud.gfx` links each slot name to its tile: exported clip, then shape, then a picture fill whose position gives the tile. `sync` reads this instead of assuming positions.
+- A changed `hud.ytd` goes into our own pack as an overlay archive (`RPF_FILE`). OpenRAGE reads it without errors and shows only our tile changed. Whether the game uses it is not known yet. The game's Beach Bum pack contains a `hud.rpf` with a HUD, but its `content.xml` does not load it, so it proves nothing.
+- Possibilities and limits: [hud-limits.md](hud-limits.md).
 
 ## Our own writers
 

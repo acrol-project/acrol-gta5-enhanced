@@ -20,6 +20,9 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
 
     public bool DryRun { get; init; }
 
+    /// <summary>Draw station logos on the radio wheel.</summary>
+    public bool Logos { get; init; } = true;
+
     private string SlotsFile => Path.Combine(StationsFolder, "gta5-enhanced-slots.json");
 
     /// <summary>Returns whether the stations were compiled and, unless told otherwise, installed.</summary>
@@ -30,6 +33,7 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
 
         Dictionary<string, int?> slots = WheelSlots.Assign(packs.Select(p => p.Pack.Id), WheelSlots.Load(SlotsFile));
         var writer = new RadioDlcPackWriter(PackName);
+        var onWheel = new List<(int Slot, string Path, StationPack Pack)>();
         foreach ((string path, StationPack pack) in packs)
         {
             if (slots[pack.Id] is not int slot)
@@ -39,8 +43,15 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
             }
             CompiledStation compiled = StationCompiler.Compile(pack, path, slot);
             writer.Stations.Add(compiled.Station);
+            onWheel.Add((slot, path, pack));
             output.WriteLine($"{pack.Name}: wheel slot {slot}, {pack.Tracks.Count} song(s), {pack.Segments.Count} DJ clip(s), {pack.Idents.Count} ident(s), {pack.Ads.Count} advert(s)");
             foreach (string note in compiled.Notes) output.WriteLine("  - " + note);
+        }
+
+        if (Logos)
+        {
+            writer.HudTextures = WheelIcons.Draw(game ?? FindForReading(), onWheel, output.WriteLine);
+            if (writer.HudTextures != null) output.WriteLine("Wheel logos: drawn on a copy of your HUD textures, kept in ACROL's own pack.");
         }
 
         List<string> missing = game?.Missing().ToList() ?? [];
@@ -80,6 +91,13 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
         }
         WheelSlots.Save(SlotsFile, slots.Where(s => s.Value != null).ToDictionary(s => s.Key, s => s.Value!.Value));
         return true;
+    }
+
+    /// <summary>With an output file the game is optional, but its HUD is still needed to draw logos.</summary>
+    private GameInstall? FindForReading()
+    {
+        try { return GameInstall.Find(GameFolder); }
+        catch (SyncException) { return null; }
     }
 
     private List<(string Path, StationPack Pack)> LoadPacks()

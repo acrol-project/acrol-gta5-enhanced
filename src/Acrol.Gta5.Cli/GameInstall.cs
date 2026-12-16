@@ -16,6 +16,9 @@ public sealed class GameInstall
     public string Folder { get; }
     public string PackFile => Path.Combine(Folder, "mods", "update", "x64", "dlcpacks", "acrol", "dlc.rpf");
 
+    /// <summary>The player's own copy of the game's update archive, with the HUD for extra stations. Only ever read.</summary>
+    public string UpdateCopy => Path.Combine(Folder, "mods", "update", "update.rpf");
+
     public static GameInstall Find(string? folder)
     {
         folder ??= Registered() ?? throw new SyncException("GTA V Enhanced was not found. Pass its folder with --game.");
@@ -34,7 +37,7 @@ public sealed class GameInstall
         if (!File.Exists(Path.Combine(Folder, "OpenRPF.asi"))) yield return "OpenRPF.asi is not in the game folder. Without it the game ignores the mods folder.";
 
         var original = new FileInfo(Path.Combine(Folder, "update", "update.rpf"));
-        var copy = new FileInfo(Path.Combine(Folder, "mods", "update", "update.rpf"));
+        var copy = new FileInfo(UpdateCopy);
         if (!copy.Exists) yield return @"mods\update\update.rpf does not exist. The game needs a copy with the line dlcpacks:/acrol/ in its dlclist.xml.";
         else if (original.Exists && original.LastWriteTimeUtc > copy.LastWriteTimeUtc)
             yield return @"The game was updated after mods\update\update.rpf was made. Make a fresh copy and add dlcpacks:/acrol/ to its dlclist.xml again.";
