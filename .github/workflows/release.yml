@@ -1,11 +1,14 @@
 name: Release
 
 # A tag such as v0.1.0 makes a draft release. Someone has to look at it and publish it.
+# Started by hand, it only tries the build and keeps nothing.
 on:
+  workflow_dispatch:
   push:
     tags: ['v*.*.*']
 
 permissions:
+  actions: read
   contents: write
 
 env:
@@ -31,9 +34,37 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet test -c Release
-      - run: ./pack.ps1 -Version $env:GITHUB_REF_NAME.Substring(1) -CoreVersion $env:CORE_VERSION
       - run: |
-          $version = $env:GITHUB_REF_NAME.Substring(1)
-          gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title "ACROL for GTA V Enhanced $version" --notes-file "docs/release-notes/$version.md" "artifacts/ACROL-GTA5-Enhanced-$version.zip"
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.Substring(1) } else { '0.0.0' }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - run: ./pack.ps1 -Version $env:VERSION -CoreVersion $env:CORE_VERSION -Step Files
+
+      # Signing, see docs/code-signing.md. Skipped until the SignPath settings exist.
+      - id: unsigned
+        if: vars.SIGNPATH_ORGANIZATION_ID != '' && github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned
+          path: acrol-gta5-enhanced/artifacts/ACROL
+      - if: steps.unsigned.outputs.artifact-id != ''
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 14400      # someone has to approve it by hand
+          output-artifact-directory: acrol-gta5-enhanced/artifacts/ACROL
+          parameters: |
+            version: ${{ toJSON(env.VERSION) }}
+      - if: steps.unsigned.outputs.artifact-id != ''
+        run: |
+          $bad = Get-ChildItem artifacts/ACROL/acrol* -Include *.exe, *.dll | Get-AuthenticodeSignature | Where-Object Status -ne 'Valid'
+          if ($bad) { $bad | Format-List Path, StatusMessage; throw 'Not every program is signed.' }
+
+      - run: ./pack.ps1 -Version $env:VERSION -CoreVersion $env:CORE_VERSION -Step Zip
+      - if: github.ref_type == 'tag'
+        run: gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title "ACROL for GTA V Enhanced $env:VERSION" --notes-file "docs/release-notes/$env:VERSION.md" "artifacts/ACROL-GTA5-Enhanced-$env:VERSION.zip"
         env:
           GH_TOKEN: ${{ github.token }}

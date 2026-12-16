@@ -106,6 +106,10 @@ dotnet publish src/Acrol.Gta5.Cli -c Release -o ACROL-folder
 
 This repository contains no copyrighted audio and no Rockstar Games assets, including in its tests. The format code is written from public documentation and our own observations.
 
+## Code signing policy
+
+Releases are not signed yet. How we plan to sign them, who approves it, and our privacy statement: [Code signing policy](docs/code-signing.md).
+
 ## Licence
 
 [MIT](LICENSE). Credit is appreciated.

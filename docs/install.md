@@ -101,6 +101,7 @@ Run `acrol gta5 status` first. It finds most problems and says what to do.
 | The station is there without its icon | Another HUD mod may have replaced it. Run `acrol gta5 sync` again. |
 | The icon is a plain ring or a shapeless blot | The station has no usable `logoMono`. `sync` says why. |
 | "OpenRAGE could not do ..." | Finish step 2 for this game. |
+| Windows does not let `acrol.exe` start | ACROL is [not signed yet](code-signing.md). Repeat the **Unblock** step on the zip and unzip it again. If Smart App Control (Windows 11) blocks it, there is no exception for a single program; we do not recommend turning it off only for ACROL. |
 | Access denied | Your account may not write to the game folder. Run PowerShell as administrator. |
 | The game does not start | Run `acrol gta5 uninstall`. If that is not enough, rename the `mods` folder: the game then runs on its original files. |
 
