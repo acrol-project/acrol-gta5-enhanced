@@ -25,7 +25,10 @@ internal sealed class GameSetup(GameInstall game, Func<IArchiveTool> tool)
     private byte[]? _hud, _list, _newHud, _newList;
 
     /// <summary>Whether the copy does not exist yet. Making it takes about 3 GB.</summary>
-    public bool NeedsCopy => !File.Exists(game.UpdateCopy);
+    public bool NeedsCopy => ReplaceCopy || !File.Exists(game.UpdateCopy);
+
+    /// <summary>Treat the copy as if it did not exist. Apply deletes it and has a new one made.</summary>
+    public bool ReplaceCopy { get; set; }
 
     /// <summary>Reads both files and works out what has to change. Changes nothing yet.</summary>
     /// <param name="icons">All our stations' icons, or null to remove everything of ours.</param>
@@ -73,6 +76,8 @@ internal sealed class GameSetup(GameInstall game, Func<IArchiveTool> tool)
 
     public void Apply()
     {
+        if (ReplaceCopy) File.Delete(game.UpdateCopy);
+        ReplaceCopy = false;
         if (ListChanges && !TryReplace(ListPath, _newList!)) tool().Put(Update + ListPath, _newList!);
         if (HudChanges && !TryReplace(HudPath, _newHud!))
         {

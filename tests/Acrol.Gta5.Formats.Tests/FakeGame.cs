@@ -24,6 +24,9 @@ internal sealed class FakeGame : IArchiveTool
     public string Copy => Path.Combine(Folder, "mods", "update", "update.rpf");
     public int Puts { get; private set; }
 
+    /// <summary>The game was updated: its files are as new again.</summary>
+    public void Reset() => (_files[Hud], _files[List]) = (Movie(), Encoding.UTF8.GetBytes(DlcList));
+
     public byte[] Extract(string path) => _files[path[Update.Length..]];
 
     public void Put(string path, byte[] content)

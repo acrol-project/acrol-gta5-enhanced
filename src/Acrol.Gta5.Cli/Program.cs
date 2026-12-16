@@ -4,12 +4,8 @@ using Acrol.Gta5.Cli;
 return args switch
 {
     ["sync", .. var options] when ReadOptions(options) is { } o => Execute(o, c => c.Run()),
-    ["uninstall", .. var options] when ReadOptions(options) is { } o && !o.ContainsKey("--output") => Execute(o, c => c.Uninstall()),
-    ["status", .. var options] when ReadOptions(options) is { } o && o.Keys.All(k => k is "--stations" or "--game") => Guard(() => new StatusCommand(Console.Out)
-    {
-        StationsFolder = o.GetValueOrDefault("--stations") ?? SyncCommand.DefaultStationsFolder,
-        GameFolder = o.GetValueOrDefault("--game")
-    }.Run()),
+    ["uninstall", .. var options] when ReadOptions(options) is { } o && !o.ContainsKey("--output") && !o.ContainsKey("--replace-copy") => Execute(o, c => c.Uninstall()),
+    ["status", .. var options] when ReadOptions(options) is { } o && o.Keys.All(k => k is "--stations" or "--game" or "--openrage" or "--json") => Status(o),
     [] or ["--help"] or ["-h"] => Help(Console.Out, 0),
     _ => Help(Console.Error, 2)
 };
@@ -28,9 +24,11 @@ static int Help(TextWriter output, int exitCode)
     output.WriteLine("      --openrage <file>      Where OpenRAGE is. Needed once; remembered. Default: found on the PATH.");
     output.WriteLine("      --dry-run              Show what would happen and write nothing.");
     output.WriteLine("      --output <file>        Only for sync: write the compiled pack to a file and leave the game alone.");
+    output.WriteLine("      --replace-copy         Only for sync: after a game update, delete the outdated copy of update.rpf and make a new one.");
     output.WriteLine("      --yes                  Do not ask.");
+    output.WriteLine("      --json                 For programs: print JSON instead of text.");
     output.WriteLine();
-    output.WriteLine("status takes only --stations and --game.");
+    output.WriteLine("status takes only --stations, --game, --openrage and --json.");
     output.WriteLine("Exit code: 0 done (status: nothing to do), 1 not done, 2 wrong usage.");
     return exitCode;
 }
@@ -46,10 +44,27 @@ static Dictionary<string, string>? ReadOptions(string[] options)
             if (++i == options.Length) return null;
             value = options[i];
         }
-        else if (name is not ("--dry-run" or "--yes")) return null;
+        else if (name is not ("--dry-run" or "--yes" or "--json" or "--replace-copy")) return null;
         if (!result.TryAdd(name, value)) return null;
     }
     return result;
+}
+
+static int Status(Dictionary<string, string> options)
+{
+    var command = new StatusCommand(Console.Out)
+    {
+        StationsFolder = options.GetValueOrDefault("--stations") ?? SyncCommand.DefaultStationsFolder,
+        GameFolder = options.GetValueOrDefault("--game"),
+        OpenRageFile = options.GetValueOrDefault("--openrage")
+    };
+    if (!options.ContainsKey("--json")) return Guard(command.Run);
+    var json = new JsonOutput(Console.Out);
+    return Guard(() =>
+    {
+        json.Write(command.Report());
+        return true;
+    }, json);
 }
 
 static int Execute(Dictionary<string, string> options, Func<SyncCommand, bool> run)
@@ -61,18 +76,33 @@ static int Execute(Dictionary<string, string> options, Func<SyncCommand, bool> r
         return Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes";
     }
 
-    var command = new SyncCommand(Console.Out, Confirm)
+    JsonOutput? json = options.ContainsKey("--json") ? new JsonOutput(Console.Out) : null;
+    bool Ask(string question, IReadOnlyList<PlannedChange> changes, IReadOnlyList<string> warnings)
+    {
+        json!.Write(new { type = "question", question, changes, warnings });
+        return options.ContainsKey("--yes") || Console.ReadLine()?.Trim() == "yes";
+    }
+
+    var command = new SyncCommand(json?.Log() ?? Console.Out, Confirm)
     {
         StationsFolder = options.GetValueOrDefault("--stations") ?? SyncCommand.DefaultStationsFolder,
         GameFolder = options.GetValueOrDefault("--game"),
         OpenRageFile = options.GetValueOrDefault("--openrage"),
         OutputFile = options.GetValueOrDefault("--output"),
-        DryRun = options.ContainsKey("--dry-run")
+        DryRun = options.ContainsKey("--dry-run"),
+        ReplaceCopy = options.ContainsKey("--replace-copy"),
+        Ask = json == null ? null : Ask,
+        Progress = json == null ? null : (done, total, text) => json.Write(new { type = "progress", done, total, text })
     };
-    return Guard(() => run(command));
+    return Guard(() =>
+    {
+        bool done = run(command);
+        json?.Write(new { type = "result", done });
+        return done;
+    }, json);
 }
 
-static int Guard(Func<bool> run)
+static int Guard(Func<bool> run, JsonOutput? json = null)
 {
     try
     {
@@ -80,7 +110,8 @@ static int Guard(Func<bool> run)
     }
     catch (Exception e) when (e is SyncException or IOException or UnauthorizedAccessException)
     {
-        Console.Error.WriteLine(e.Message);
+        if (json != null) json.Error(e);
+        else Console.Error.WriteLine(e.Message);
         return 1;
     }
 }

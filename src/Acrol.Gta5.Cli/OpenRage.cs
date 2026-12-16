@@ -32,7 +32,7 @@ internal sealed class OpenRage : IArchiveTool
             .Select(folder => Path.Combine(folder.Trim('"'), "openrage.exe")).FirstOrDefault(File.Exists);
         if (program == null || !File.Exists(program))
             throw new SyncException((program == null ? "OpenRAGE was not found." : $"There is no OpenRAGE at \"{program}\".")
-                + " ACROL needs it to set up the game: get it from https://github.com/Two-Play/openrage and pass its location once with --openrage <file>.");
+                + " ACROL needs it to set up the game: get it from https://github.com/Two-Play/openrage and pass its location once with --openrage <file>.", "tool-missing");
         return new OpenRage(Path.GetFullPath(program), game);
     }
 

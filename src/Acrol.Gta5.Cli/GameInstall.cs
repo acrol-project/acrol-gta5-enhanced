@@ -21,27 +21,23 @@ public sealed class GameInstall
 
     public static GameInstall Find(string? folder)
     {
-        folder ??= Registered() ?? throw new SyncException("GTA V Enhanced was not found. Pass its folder with --game.");
+        folder ??= Registered() ?? throw new SyncException("GTA V Enhanced was not found. Pass its folder with --game.", "game-not-found");
         folder = Path.GetFullPath(folder);
-        if (!File.Exists(Path.Combine(folder, Executable))) throw new SyncException($"\"{folder}\" does not contain {Executable}.");
+        if (!File.Exists(Path.Combine(folder, Executable))) throw new SyncException($"\"{folder}\" does not contain {Executable}.", "game-not-found");
         return new GameInstall(folder);
     }
 
     private static string? Registered() =>
         OperatingSystem.IsWindows() ? Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Rockstar Games\GTAV Enhanced", "InstallFolder", null) as string : null;
 
+    public bool HasLoader => Loaders.Any(f => File.Exists(Path.Combine(Folder, f)));
+    public bool HasOpenRpf => File.Exists(Path.Combine(Folder, "OpenRPF.asi"));
+
     /// <summary>What would keep the stations from showing up in the game. Looks only, changes nothing.</summary>
     public IEnumerable<string> Missing()
     {
-        if (!Loaders.Any(f => File.Exists(Path.Combine(Folder, f)))) yield return "No ASI loader was found in the game folder. OpenRPF needs one.";
-        if (!File.Exists(Path.Combine(Folder, "OpenRPF.asi"))) yield return "OpenRPF.asi is not in the game folder. Without it the game ignores the mods folder.";
-    }
-
-    /// <summary>What may matter, but is not known to.</summary>
-    public IEnumerable<string> Notes()
-    {
-        if (!File.Exists(Path.Combine(Folder, "rpf.cache.disable")))
-            yield return "There is no file named rpf.cache.disable in the game folder. ACROL was only tested with it: if the stations do not show up, create it, empty.";
+        if (!HasLoader) yield return "No ASI loader was found in the game folder. OpenRPF needs one.";
+        if (!HasOpenRpf) yield return "OpenRPF.asi is not in the game folder. Without it the game ignores the mods folder.";
     }
 
     /// <summary>Tells one version of the game's original update.rpf from another.</summary>
@@ -59,14 +55,14 @@ public sealed class GameInstall
 
     public void CheckSpaceForCopy()
     {
-        long needed = UpdateOriginal.Length + 500_000_000;
-        if (new DriveInfo(Path.GetPathRoot(Folder)!).AvailableFreeSpace < needed)
-            throw new SyncException($"The game's drive needs {needed / 1e9:0.0} GB of free space for the copy of update.rpf.");
+        long needed = UpdateOriginal.Length + 500_000_000, replaced = File.Exists(UpdateCopy) ? new FileInfo(UpdateCopy).Length : 0;
+        if (new DriveInfo(Path.GetPathRoot(Folder)!).AvailableFreeSpace + replaced < needed)
+            throw new SyncException($"The game's drive needs {needed / 1e9:0.0} GB of free space for the copy of update.rpf.", "disk-full");
     }
 
     public void CheckNotRunning()
     {
-        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Executable)).Length > 0) throw new SyncException("The game is running. Close it and try again.");
+        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Executable)).Length > 0) throw new SyncException("The game is running. Close it and try again.", "game-running");
     }
 
     public void InstallPack(string builtPack)

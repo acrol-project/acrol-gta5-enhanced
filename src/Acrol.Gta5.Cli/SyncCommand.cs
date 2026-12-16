@@ -23,6 +23,15 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
 
     public bool DryRun { get; init; }
 
+    /// <summary>If the copy of update.rpf is older than the game, delete it and make a new one.</summary>
+    public bool ReplaceCopy { get; init; }
+
+    /// <summary>For programs: asks instead of confirm, with the changes and the warnings. The first text names the question.</summary>
+    internal Func<string, IReadOnlyList<PlannedChange>, IReadOnlyList<string>, bool>? Ask { get; init; }
+
+    /// <summary>For programs: steps done, steps in all, and what comes next.</summary>
+    internal Action<int, int, string>? Progress { get; init; }
+
     /// <summary>For tests: what stands in for OpenRAGE.</summary>
     internal IArchiveTool? Tool { get; init; }
 
@@ -36,8 +45,11 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
         state.Places = state.Assign(packs.Select(p => p.Pack.Id));
         var writer = new RadioDlcPackWriter(PackName);
         var icons = new Dictionary<string, IReadOnlyList<LogoOutline.Point[]>>();
+        int done = 0, steps = packs.Count + 3;
+        var warnings = new List<string>();
         foreach ((string path, StationPack pack) in packs.OrderBy(p => state.Places[p.Pack.Id]))
         {
+            Progress?.Invoke(done++, steps, $"Preparing {pack.Name}");
             int place = state.Places[pack.Id];
             CompiledStation compiled = StationCompiler.Compile(pack, path, place);
             writer.Stations.Add(compiled.Station);
@@ -46,7 +58,10 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
             icons[compiled.Station.SlotName] = WheelIcons.Make(path, pack, note => output.WriteLine("  - " + note));
         }
         if (packs.Count > SyncState.ComfortableStations)
-            output.WriteLine($"{packs.Count} stations: the wheel is said to show about 40 icons, the game's own included. Some may not be visible.");
+        {
+            warnings.Add($"{packs.Count} stations: the wheel is said to show about 40 icons, the game's own included. Some may not be visible.");
+            output.WriteLine(warnings[0]);
+        }
 
         if (OutputFile != null)
         {
@@ -59,18 +74,21 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
             return true;
         }
 
-        CheckCopy(game!, state);
+        bool replace = OutdatedCopy(game!, state);
         GameSetup setup = Setup(game!, state);
+        setup.ReplaceCopy = replace;
         bool setupChanges = setup.Prepare(icons), firstCopy = setup.NeedsCopy;
         if (firstCopy) game!.CheckSpaceForCopy();
 
-        List<string> missing = game!.Missing().Concat(game.Notes()).ToList();
+        List<string> missing = game!.Missing().ToList();
         if (missing.Count > 0) output.WriteLine("Check before playing:");
         foreach (string m in missing) output.WriteLine("  - " + m);
         output.WriteLine("In the game's mods folder, this " + (DryRun ? "would be" : "will be") + " written:");
-        output.WriteLine($"  - {game.PackFile}: your stations");
-        if (firstCopy) output.WriteLine($"  - {game.UpdateCopy}: a copy of the game's own file (3 GB), with your stations added to the radio wheel");
-        else if (setupChanges) output.WriteLine($"  - {game.UpdateCopy}: icons and registration of your stations");
+        var changes = new List<PlannedChange> { new(game.PackFile, "your stations") };
+        if (replace) changes.Add(new(game.UpdateCopy, "the outdated copy is deleted for good. Changes by other mods in it have to be installed again"));
+        if (firstCopy) changes.Add(new(game.UpdateCopy, "a copy of the game's own file (3 GB), with your stations added to the radio wheel"));
+        else if (setupChanges) changes.Add(new(game.UpdateCopy, "icons and registration of your stations"));
+        foreach (PlannedChange c in changes) output.WriteLine($"  - {c.Path}: {c.Text}");
         if (DryRun)
         {
             output.WriteLine("Dry run: nothing was written.");
@@ -80,17 +98,21 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
         string temporary = Path.Combine(Path.GetTempPath(), "acrol-sync-" + Guid.NewGuid().ToString("N"), "dlc.rpf");
         try
         {
+            Progress?.Invoke(done++, steps, "Putting the stations together");
             Build(writer, temporary);
-            output.WriteLine("Story Mode only. Never start GTA Online with mods installed.");
-            if (!confirm("Install?"))
+            output.WriteLine(StatusCommand.Warning);
+            if (!(Ask?.Invoke("install", changes, [.. missing, .. warnings]) ?? confirm("Install?")))
             {
                 output.WriteLine("Nothing was installed.");
                 return false;
             }
             game.CheckNotRunning();
             // The pack goes first: the game must never find a registered pack that is not there.
+            Progress?.Invoke(done++, steps, "Copying the stations to the game");
             game.InstallPack(temporary);
+            Progress?.Invoke(done++, steps, firstCopy ? "Copying 3 GB and adding the stations to the radio wheel" : "Adding the stations to the radio wheel");
             if (setupChanges) setup.Apply();
+            Progress?.Invoke(steps, steps, "Done");
         }
         finally
         {
@@ -117,14 +139,16 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
             return true;
         }
         output.WriteLine("This " + (DryRun ? "would be" : "will be") + " removed from the game's mods folder:");
-        if (File.Exists(game.PackFile)) output.WriteLine($"  - {game.PackFile}");
-        if (setupChanges) output.WriteLine($"  - icons and registration of your stations, from {game.UpdateCopy}");
+        var changes = new List<PlannedChange>();
+        if (File.Exists(game.PackFile)) changes.Add(new(game.PackFile, "your stations"));
+        if (setupChanges) changes.Add(new(game.UpdateCopy, "icons and registration of your stations"));
+        foreach (PlannedChange c in changes) output.WriteLine($"  - {c.Path}: {c.Text}");
         if (DryRun)
         {
             output.WriteLine("Dry run: nothing was removed.");
             return true;
         }
-        if (!confirm("Remove?"))
+        if (!(Ask?.Invoke("remove", changes, []) ?? confirm("Remove?")))
         {
             output.WriteLine("Nothing was removed.");
             return false;
@@ -138,11 +162,13 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
         return true;
     }
 
-    private static void CheckCopy(GameInstall game, SyncState state)
+    /// <summary>Whether there is an outdated copy that may be replaced.</summary>
+    private bool OutdatedCopy(GameInstall game, SyncState state)
     {
         if (!File.Exists(game.UpdateCopy)) state.GameUpdate = null;
         else if (game.CopyIsOutdated(state.GameUpdate))
-            throw new SyncException($"The game was updated after \"{game.UpdateCopy}\" was made, so that copy is outdated. Delete it and run sync again: a new one is made. Changes by other mods in it have to be installed again.");
+            return ReplaceCopy ? true : throw new SyncException($"The game was updated after \"{game.UpdateCopy}\" was made, so that copy is outdated. Run sync with --replace-copy to delete it and make a new one. Changes by other mods in it have to be installed again.", "outdated-copy");
+        return false;
     }
 
     private GameSetup Setup(GameInstall game, SyncState state) => new(game, () =>
@@ -155,12 +181,12 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
 
     private List<(string Path, StationPack Pack)> LoadPacks()
     {
-        if (!Directory.Exists(StationsFolder)) throw new SyncException($"There is no stations folder at \"{StationsFolder}\". Create it and put your .radiopack files in it, or pass another with --stations.");
+        if (!Directory.Exists(StationsFolder)) throw new SyncException($"There is no stations folder at \"{StationsFolder}\". Create it and put your .radiopack files in it, or pass another with --stations.", "no-stations");
         PackFolder folder = PackFolder.Read(StationsFolder);
-        if (folder.IsEmpty) throw new SyncException($"There is no {AcrolInfo.PackExtension} file in \"{StationsFolder}\". Make one with: acrol build <folder>. To take ACROL out of the game, run: acrol gta5 uninstall");
+        if (folder.IsEmpty) throw new SyncException($"There is no {AcrolInfo.PackExtension} file in \"{StationsFolder}\". Make one with: acrol build <folder>. To take ACROL out of the game, run: acrol gta5 uninstall", "no-stations");
         // One bad pack stops everything: leaving it out would silently remove a station that is already in the game.
-        foreach (string problem in folder.Problems) output.WriteLine(problem);
-        if (folder.Problems.Count > 0) throw new SyncException("Fix or remove these packs first. Nothing was installed.");
+        foreach (BrokenPack broken in folder.Broken) output.WriteLine(broken.Message);
+        if (folder.Broken.Count > 0) throw new SyncException("Fix or remove these packs first. Nothing was installed.", "broken-packs");
         return folder.Packs;
     }
 

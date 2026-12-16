@@ -8,8 +8,8 @@ namespace Acrol.Gta5.Cli;
 internal sealed class PackFolder
 {
     public List<(string Path, StationPack Pack)> Packs { get; } = [];
-    public List<string> Problems { get; } = [];
-    public bool IsEmpty => Packs.Count == 0 && Problems.Count == 0;
+    public List<BrokenPack> Broken { get; } = [];
+    public bool IsEmpty => Packs.Count == 0 && Broken.Count == 0;
 
     public static PackFolder Read(string folder)
     {
@@ -19,13 +19,14 @@ internal sealed class PackFolder
         {
             LoadResult loaded = PackLoader.Load(file);
             string name = Path.GetFileName(file);
+            void Reject(string problem) => result.Broken.Add(new BrokenPack(file, problem));
             if (loaded.Pack is not { } pack)
             {
-                result.Problems.AddRange(loaded.Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => $"{name}: {d}").DefaultIfEmpty($"{name} cannot be read."));
+                foreach (string problem in loaded.Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => $"{name}: {d}").DefaultIfEmpty($"{name} cannot be read.")) Reject(problem);
                 continue;
             }
-            if (!pack.IsBuilt) result.Problems.Add($"{name} is not built. Run: acrol build <its folder>");
-            else if (result.Packs.FirstOrDefault(p => p.Pack.Id == pack.Id).Path is { } other) result.Problems.Add($"{name} and {Path.GetFileName(other)} are both the station \"{pack.Id}\". Keep one.");
+            if (!pack.IsBuilt) Reject($"{name} is not built. Run: acrol build <its folder>");
+            else if (result.Packs.FirstOrDefault(p => p.Pack.Id == pack.Id).Path is { } other) Reject($"{name} and {Path.GetFileName(other)} are both the station \"{pack.Id}\". Keep one.");
             else result.Packs.Add((file, pack));
         }
         return result;

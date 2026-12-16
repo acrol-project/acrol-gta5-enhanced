@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using Acrol.Core.Packs;
 using Acrol.Gta5.Cli;
 
@@ -333,7 +334,6 @@ public sealed class SyncTests : IDisposable
         Assert.True(Sync(game, dryRun: true));
         Assert.Contains("ASI loader", _log.ToString());
         Assert.Contains("OpenRPF.asi", _log.ToString());
-        Assert.Contains("rpf.cache.disable", _log.ToString());
     }
 
     /// <summary>Runs status and returns what it printed. It must never change a file.</summary>
@@ -351,7 +351,7 @@ public sealed class SyncTests : IDisposable
     private FakeGame WriteReadyGame()
     {
         FakeGame game = WriteGame();
-        foreach (string name in new[] { "OpenRPF.asi", "version.dll", "rpf.cache.disable" }) File.WriteAllText(Path.Combine(Game, name), "");
+        foreach (string name in new[] { "OpenRPF.asi", "version.dll" }) File.WriteAllText(Path.Combine(Game, name), "");
         return game;
     }
 
@@ -396,8 +396,6 @@ public sealed class SyncTests : IDisposable
         File.Delete(Path.Combine(Game, "OpenRPF.asi"));
         Assert.Contains("OpenRPF.asi is not", Status(false));
         File.WriteAllText(Path.Combine(Game, "OpenRPF.asi"), "");
-        File.Delete(Path.Combine(Game, "rpf.cache.disable"));
-        Assert.Contains("Note: ", Status(true));
 
         byte[] hud = game.ReadCopy(FakeGame.Hud), list = game.ReadCopy(FakeGame.List);
         game.Put("update/update.rpf/" + FakeGame.Hud, FakeGame.Movie());
@@ -469,5 +467,90 @@ public sealed class SyncTests : IDisposable
         var channels = new[] { new AwcChannel("l", new short[samples]), new AwcChannel("r", new short[samples]) };
         var w = new AwcStreamWriter(channels, 48000, Enumerable.Range(0, markers).Select(i => new AwcMarker("trackid", i, 0)));
         Assert.Equal(w.ToArray().Length, AwcStreamWriter.ComputeLength(2, samples, markers));
+    }
+
+    [Fact]
+    public void An_outdated_copy_is_replaced_only_on_request()
+    {
+        FakeGame game = WriteReadyGame();
+        WritePack("one");
+        Assert.True(Sync(game));
+        File.AppendAllText(game.Original, " updated");
+        Assert.Equal("outdated-copy", Assert.Throws<SyncException>(() => Sync(game)).Code);
+        Assert.Contains("--replace-copy", Status(false));
+
+        int puts = game.Puts;
+        SyncCommand Replace(bool answer) => new(_log, _ => answer) { StationsFolder = Stations, GameFolder = Game, Tool = game, ReplaceCopy = true };
+        byte[] before = File.ReadAllBytes(game.Copy);
+        Assert.False(Replace(false).Run());
+        Assert.Equal(before, File.ReadAllBytes(game.Copy));
+        game.Reset();       // the updated game's own files
+        Assert.True(Replace(true).Run());
+        Assert.True(game.Puts > puts);
+        Assert.Contains("deleted for good", _log.ToString());
+        Assert.Contains("Everything is up to date.", Status(true));
+
+        puts = game.Puts;
+        Assert.True(Replace(true).Run());      // not outdated: nothing to replace
+        Assert.Equal(puts, game.Puts);
+    }
+
+    private static List<JsonElement> Messages(StringWriter output) =>
+        output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonDocument.Parse(l).RootElement).ToList();
+
+    [Fact]
+    public void Programs_get_the_status_as_JSON()
+    {
+        JsonElement Report(string? game)
+        {
+            var output = new StringWriter();
+            new JsonOutput(output).Write(new StatusCommand(TextWriter.Null) { StationsFolder = Stations, GameFolder = game, OpenRageFile = Path.Combine(_root, "none.exe") }.Report());
+            return Assert.Single(Messages(output));
+        }
+        JsonElement none = Report(Path.Combine(_root, "nowhere"));
+        Assert.Equal(1, none.GetProperty("protocol").GetInt32());
+        Assert.Equal(JsonValueKind.Null, none.GetProperty("gameFolder").ValueKind);
+        Assert.False(Assert.Single(none.GetProperty("checks").EnumerateArray()).GetProperty("ok").GetBoolean());
+
+        WriteReadyGame();
+        WritePack("one");
+        File.WriteAllText(Path.Combine(Stations, "bad.radiopack"), "damaged");
+        JsonElement report = Report(Game);
+        JsonElement station = Assert.Single(report.GetProperty("stations").EnumerateArray());
+        Assert.Equal(("one", "new", JsonValueKind.Null), (station.GetProperty("id").GetString(), station.GetProperty("state").GetString(), station.GetProperty("place").ValueKind));
+        Assert.Contains("bad.radiopack", report.GetProperty("brokenPacks")[0].GetProperty("message").GetString());
+        Assert.True(report.GetProperty("needsSync").GetBoolean());
+        Dictionary<string, bool?> checks = report.GetProperty("checks").EnumerateArray()
+            .ToDictionary(c => c.GetProperty("code").GetString()!, c => c.GetProperty("ok").ValueKind == JsonValueKind.Null ? (bool?)null : c.GetProperty("ok").GetBoolean());
+        Assert.Equal(new Dictionary<string, bool?> { ["game"] = true, ["openrage"] = false, ["asi-loader"] = true, ["openrpf"] = true, ["battleye"] = null }, checks);
+    }
+
+    [Fact]
+    public void Programs_are_asked_with_the_changes_and_told_the_progress()
+    {
+        FakeGame game = WriteGame();
+        WritePack("one");
+        var output = new StringWriter();
+        var json = new JsonOutput(output);
+        var progress = new List<(int Done, int Total)>();
+        IReadOnlyList<PlannedChange>? asked = null;
+        bool Run(bool answer) => new SyncCommand(json.Log(), _ => throw new InvalidOperationException())
+        {
+            StationsFolder = Stations, GameFolder = Game, Tool = game,
+            Progress = (done, total, _) => progress.Add((done, total)),
+            Ask = (_, changes, warnings) =>
+            {
+                asked = changes;
+                Assert.Equal(2, warnings.Count);
+                return answer;
+            }
+        }.Run();
+        Assert.False(Run(false));
+        Assert.Equal([Installed, game.Copy], asked!.Select(c => c.Path));
+        Assert.False(File.Exists(Installed));
+        progress.Clear();
+        Assert.True(Run(true));
+        Assert.Equal([(0, 4), (1, 4), (2, 4), (3, 4), (4, 4)], progress);
+        Assert.All(Messages(output), m => Assert.Equal("log", m.GetProperty("type").GetString()));
     }
 }
