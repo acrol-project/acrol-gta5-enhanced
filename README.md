@@ -70,9 +70,8 @@ You install these yourself. ACROL does not bundle them. The [install guide](docs
 
 - GTA V Enhanced (PC).
 - The .NET 10 runtime.
-- An ASI loader and OpenRPF, which make the game load archives from the `mods` folder.
+- An ASI loader and OpenRPF (0.2 or newer), which make the game load archives from the `mods` folder.
 - [OpenRAGE](https://github.com/Two-Play/openrage), which `sync` uses to copy the game's `update.rpf`. Start its program once first, so that it sets itself up for your game.
-- An empty file named `rpf.cache.disable` in the game folder. All our tests had it; whether it is needed is not known.
 - About 4 GB of free space on the game's drive.
 
 You do not need a community HUD file.

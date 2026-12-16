@@ -17,14 +17,8 @@ ACROL never changes the game's original files. Everything it writes goes into a 
 ## 1. Make the game load mods
 
 1. **ASI loader.** Download [Script Hook V](http://www.dev-c.com/gtav/scripthookv/) and copy only `xinput1_4.dll` from it to the game folder. ACROL does not need the rest.
-2. **OpenRPF.** Download [OpenRPF](https://www.gta5-mods.com/tools/openrpf-openiv-asi-for-gta-v-enhanced) and copy `OpenRPF.asi` to the game folder. It makes the game read the `mods` folder.
-3. **An empty file** named `rpf.cache.disable` in the game folder. All our tests had it; whether it is needed is not known. In PowerShell, with your own game folder:
-
-   ```powershell
-   New-Item -ItemType File "C:\path\to\game\rpf.cache.disable"
-   ```
-
-4. **BattlEye**, the anti-cheat for GTA Online, may keep mods from loading. Rockstar lets you turn it off for Story Mode: see their [BattlEye FAQ](https://support.rockstargames.com/articles/1nenwhZlVrJY6CTFeSS2Fx/grand-theft-auto-battl-eye-faq). Turn it on again before you play online.
+2. **OpenRPF.** Download [OpenRPF](https://www.gta5-mods.com/tools/openrpf-openiv-asi-for-gta-v-enhanced) (0.2 or newer) and copy `OpenRPF.asi` to the game folder. It makes the game read the `mods` folder.
+3. **BattlEye**, the anti-cheat for GTA Online, may keep mods from loading. Rockstar lets you turn it off for Story Mode: see their [BattlEye FAQ](https://support.rockstargames.com/articles/1nenwhZlVrJY6CTFeSS2Fx/grand-theft-auto-battl-eye-faq). Turn it on again before you play online.
 
 Start Story Mode once, to see that the game still runs, then close it.
 
@@ -109,4 +103,4 @@ Run `acrol gta5 status` first. It finds most problems and says what to do.
 
 1. Close the game and run `acrol gta5 uninstall`. This removes the stations from the game and keeps your `.radiopack` files.
 2. If you use no other mods, delete the `mods` folder to get 3 GB back.
-3. **Before going online**, also remove `xinput1_4.dll`, `OpenRPF.asi` and `rpf.cache.disable` from the game folder, along with any other mods, and turn BattlEye back on.
+3. **Before going online**, also remove `xinput1_4.dll` and `OpenRPF.asi` from the game folder, along with any other mods, and turn BattlEye back on.
