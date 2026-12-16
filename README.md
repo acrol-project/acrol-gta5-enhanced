@@ -10,6 +10,11 @@ The GTA V Enhanced backend of **ACROL** (Arkan's Custom Radio Open Loader). It c
 
 Early development. `acrol gta5 sync` compiles and installs stations with songs, idents, adverts and DJ clips between songs. Findings from in-game tests are recorded in [docs/native-findings.md](docs/native-findings.md).
 
+## Guides
+
+- [Install ACROL](docs/install.md), from a clean game to a station on the wheel.
+- [Make your own station](https://github.com/Harkansky/acrol-core/blob/main/docs/make-a-station.md)
+
 ## How it works
 
 `acrol gta5 sync` compiles every built pack in your stations folder into a single add-on pack inside the game's `mods` folder. The game loads it at boot. There is no hot reload: after adding or changing stations, run `sync` again and restart the game.
@@ -61,17 +66,15 @@ ACROL never modifies the game's original files. It only writes inside the `mods`
 
 ## Requirements
 
-You install these yourself. ACROL does not bundle them:
+You install these yourself. ACROL does not bundle them. The [install guide](docs/install.md) goes through them one by one.
 
 - GTA V Enhanced (PC).
 - An ASI loader and OpenRPF, which make the game load archives from the `mods` folder.
-- [OpenRAGE](https://github.com/Two-Play/openrage), which `sync` uses to copy the game's `update.rpf`. If you never used it with this game, run `openrage keys` once first.
+- [OpenRAGE](https://github.com/Two-Play/openrage), which `sync` uses to copy the game's `update.rpf`. Start its program once first, so that it sets itself up for your game.
 - An empty file named `rpf.cache.disable` in the game folder. All our tests had it; whether it is needed is not known.
 - About 4 GB of free space on the game's drive.
 
 You do not need a community HUD file.
-
-More prerequisites may be added as development progresses.
 
 ## Roadmap
 
