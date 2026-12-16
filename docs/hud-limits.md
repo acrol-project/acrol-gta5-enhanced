@@ -16,7 +16,7 @@ For each station, `sync` adds one clip to the player's own `hud.gfx`, named `RAD
 - If another mod's HUD is in the `mods` copy, ours is added to that one. Both keep working.
 - The file is made on the player's machine from their own game. ACROL does not ship any part of it.
 
-State: the game accepts the changed movie, names of our own, and vector icons (seen). The black disc was added after that test: checked in the files, open in the game.
+State: the game accepts the changed movie, names of our own, and vector icons on a black disc (seen).
 
 ## Where it is written
 
