@@ -48,11 +48,11 @@ winget install Git.Git Microsoft.DotNet.SDK.10 Gyan.FFmpeg
 Open a **new** PowerShell window, go to a folder for the source code, and run these one by one:
 
 ```powershell
-git clone https://github.com/Harkansky/acrol-core
+git clone https://github.com/acrol-project/acrol-core
 ```
 
 ```powershell
-git clone https://github.com/Harkansky/acrol-gta5-enhanced
+git clone https://github.com/acrol-project/acrol-gta5-enhanced
 ```
 
 ```powershell
@@ -89,7 +89,7 @@ acrol example test-station
 acrol build test-station
 ```
 
-Then move `synthetic-fm.radiopack` into the stations folder. To make a real one, see [Make your own station](https://github.com/Harkansky/acrol-core/blob/main/docs/make-a-station.md).
+Then move `synthetic-fm.radiopack` into the stations folder. To make a real one, see [Make your own station](https://github.com/acrol-project/acrol-core/blob/main/docs/make-a-station.md).
 
 ## 5. Put it in the game
 

@@ -1,6 +1,6 @@
 # ACROL for GTA V Enhanced
 
-The GTA V Enhanced backend of **ACROL** (Arkan's Custom Radio Open Loader). It compiles station packs made with [acrol-core](https://github.com/Harkansky/acrol-core) into the game's own radio data, so custom stations sit on the radio wheel and behave like the game's own.
+The GTA V Enhanced backend of **ACROL** (Arkan's Custom Radio Open Loader). It compiles station packs made with [acrol-core](https://github.com/acrol-project/acrol-core) into the game's own radio data, so custom stations sit on the radio wheel and behave like the game's own.
 
 ## Story Mode only
 
@@ -13,7 +13,7 @@ Early development. `acrol gta5 sync` compiles and installs stations with songs, 
 ## Guides
 
 - [Install ACROL](docs/install.md), from a clean game to a station on the wheel.
-- [Make your own station](https://github.com/Harkansky/acrol-core/blob/main/docs/make-a-station.md)
+- [Make your own station](https://github.com/acrol-project/acrol-core/blob/main/docs/make-a-station.md)
 
 ## How it works
 
@@ -84,7 +84,7 @@ You do not need a community HUD file.
 
 ## Building
 
-[acrol-core](https://github.com/Harkansky/acrol-core) must be in a folder next to this one, named `acrol-core`.
+[acrol-core](https://github.com/acrol-project/acrol-core) must be in a folder next to this one, named `acrol-core`.
 
 ```
 dotnet build

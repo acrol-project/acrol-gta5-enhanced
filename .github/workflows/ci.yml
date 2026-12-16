@@ -20,7 +20,7 @@ jobs:
           path: acrol-gta5-enhanced
       - uses: actions/checkout@v4
         with:
-          repository: Harkansky/acrol-core
+          repository: acrol-project/acrol-core
           path: acrol-core
       - uses: actions/setup-dotnet@v4
         with:
