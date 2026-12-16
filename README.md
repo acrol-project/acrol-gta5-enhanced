@@ -6,6 +6,10 @@ The GTA V Enhanced backend of **ACROL** (Arkan's Custom Radio Open Loader). It c
 
 **Never start GTA Online with this or any other mod installed.** ACROL is for Story Mode. Remove the mod files before going online.
 
+## Download
+
+This tool comes with the [ACROL app](https://github.com/acrol-project/acrol-app/releases/latest), which runs it for you. Follow the [install guide](docs/install.md).
+
 ## Status
 
 Early development. `acrol gta5 sync` compiles and installs stations with songs, idents, adverts and DJ clips between songs. Findings from in-game tests are recorded in [docs/native-findings.md](docs/native-findings.md).
@@ -69,7 +73,7 @@ ACROL never modifies the game's original files. It only writes inside the `mods`
 You install these yourself. ACROL does not bundle them. The [install guide](docs/install.md) goes through them one by one.
 
 - GTA V Enhanced (PC).
-- The .NET 10 runtime.
+- The .NET 10 runtime, only if you build ACROL yourself. The download includes it.
 - An ASI loader and OpenRPF (0.2 or newer), which make the game load archives from the `mods` folder.
 - [OpenRAGE](https://github.com/Two-Play/openrage), which `sync` uses to copy the game's `update.rpf`. Start its program once first, so that it sets itself up for your game.
 - About 4 GB of free space on the game's drive.
@@ -79,6 +83,7 @@ You do not need a community HUD file.
 ## Roadmap
 
 - **Done (0.1.0):** stations with music, idents, adverts and DJ clips **between** songs, with title and artist on screen.
+- **Done (0.2.0):** the [ACROL app](https://github.com/acrol-project/acrol-app), with a station maker.
 - **Later:** DJ talking **over** the start and end of songs. The data can be written, but the game has not played it in our tests. See [docs/native-findings.md](docs/native-findings.md).
 - **Later:** a pleasant starter station as an optional download, made only of music free to share (CC0), with the source of every song listed.
 - **Later:** character reactions to the music.
@@ -99,7 +104,7 @@ dotnet publish ../acrol-core/src/Acrol.Cli -c Release -o ACROL-folder
 dotnet publish src/Acrol.Gta5.Cli -c Release -o ACROL-folder
 ```
 
-`pack.ps1` makes the zip of a release. Pushing a tag such as `v0.1.0` does the same on GitHub and leaves a draft release. It needs its notes in `docs/release-notes`.
+Releases are made in [acrol-app](https://github.com/acrol-project/acrol-app), from this repository and the two others.
 
 ## Content policy
 
