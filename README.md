@@ -22,6 +22,8 @@ acrol gta5 sync
 
 It shows what each station will get, compiles everything, and asks before writing to the game folder. `--dry-run` only looks. `--output <file>` compiles without touching the game. Run `acrol-gta5 --help` for all options.
 
+Sound is brought to the level of the game's own stations, which is louder than that of a built pack. An author's `gainDb` still counts.
+
 Each station keeps its place on the wheel: the places are remembered in `gta5-enhanced-slots.json` in the stations folder, and you can edit that file. There are 15 places.
 
 Not supported yet: your own wheel logo, scheduling wishes (`rotation`, `weight`), and DJ clips about one particular song.

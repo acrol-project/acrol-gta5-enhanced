@@ -131,6 +131,16 @@ Fourth game test: six stations, each changing one thing from the scheduled contr
 - Not tried: compressed clips (codec 7) as in the game's own banks; a speech table in a copy of a base-game archive instead of an add-on pack.
 - The writers stay in the code, with their tests: `SpeechTable`, `AwcBankWriter`, `RadioStation.DjLines`.
 
+## Loudness
+
+First station made with `acrol build` and `acrol gta5 sync` (three songs, one DJ clip): it works in the game on build 1.0.1158.16, but was clearly quieter than the stock stations.
+
+- **Cause: the level of the audio itself.** Measured from the decoded files with ffmpeg, as integrated loudness: 27 base-game songs from seven stations lie between -6.1 and -11.5 LUFS, mostly around -9.3, with true peaks around 0 dB. Stereo idents are mostly between -9 and -12. Our songs were at -16, the level of a built pack.
+- **DJ clips and many adverts are one-channel files** at about -13 LUFS (DJ clips from -9.5 to -15.3). Their two channel sounds play the same wave on the left and on the right, which adds 3 dB, so they reach about -10 as heard.
+- **No volume setting is involved.** In 15 lists of three stations, the first sound has the same settings as ours, and no volume field. Adverts differ in one flag value (`0xAA90A6AA`). Station records differ from ours in their flags only. The reference pack has our station flags, and its audio lies between -8.5 and -11.9 LUFS.
+- **Headroom field** of the audio format chunk: ours is 0. Base-game files hold values from about -200 to 415, probably hundredths of a decibel. Whether the game uses it is not known; it is too small to explain the difference.
+- **Fix:** `sync` brings everything to -9.5 LUFS plus the author's `gainDb`, -6 at most, with a limiter at -1 dB. The first station's songs then measure -9.7. Not yet heard in the game.
+
 ## Our own writers
 
 - The tests below used a temporary command, `spike-pack`, which built test stations from generated tones with our own code: archive, audio container, sound data, radio data and text. `acrol gta5 sync` has replaced it; commit `4312f1c` is the last one that has it.

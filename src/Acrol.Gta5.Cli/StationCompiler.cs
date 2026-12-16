@@ -51,13 +51,22 @@ public static class StationCompiler
             RadioTrackList target = station.AddList(list, category);
             for (int i = 0; i < items.Count; i++)
             {
-                string file = items[i].File;
+                AudioItem item = items[i];
+                string file = item.File;
                 int frames = PackSound.CountFrames(packPath, file);
                 if (!AwcStreamWriter.Fits(2, frames)) throw new SyncException($"{Path.GetFileName(packPath)}: \"{file}\" is too long. The game takes about 90 minutes per file.");
-                var stream = new RadioStream($"s{slot}_{kind}_{i + 1:000}", PackSound.SampleRate, frames, () => PackSound.Decode(packPath, file, frames));
-                if (items[i] is Track t) stream.Cues.Add(new RadioCue(0, Math.Max(1, stream.DurationMs), Text(t.Title), Text(t.Artist)));
+                var stream = new RadioStream($"s{slot}_{kind}_{i + 1:000}", PackSound.SampleRate, frames, () => Sound(item, frames));
+                if (item is Track t) stream.Cues.Add(new RadioCue(0, Math.Max(1, stream.DurationMs), Text(t.Title), Text(t.Artist)));
                 target.Streams.Add(stream);
             }
+        }
+
+        (short[] Left, short[] Right) Sound(AudioItem item, int frames)
+        {
+            (short[] left, short[] right) = PackSound.Decode(packPath, item.File, frames);
+            // The pack's own level already includes the author's gain.
+            GameLevel.Apply(left, right, item.LoudnessLufs!.Value, item.GainDb);
+            return (left, right);
         }
     }
 

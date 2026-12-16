@@ -168,6 +168,52 @@ public sealed class SyncTests : IDisposable
         }
     }
 
+    /// <summary>A 1000 Hz tone on both sides, with a short burst at full scale every half second.</summary>
+    private static short[] Tones(double amplitude, double burst) => Enumerable.Range(0, 10 * 48000)
+        .Select(i => (short)(32767 * (i % 24000 < 480 ? burst : amplitude) * Math.Sin(2 * Math.PI * 1000 * i / 48000))).ToArray();
+
+    private static double Lufs(short[] left, short[] right)
+    {
+        var meter = new LoudnessMeter();
+        for (int i = 0; i < left.Length; i++) meter.Add(left[i] / 32768.0, right[i] / 32768.0);
+        return meter.Lufs;
+    }
+
+    [Fact]
+    public void Loudness_is_measured_as_the_standard_says()
+    {
+        // EBU Tech 3341: a 1000 Hz stereo tone with peaks at -23 dB reads -23 LUFS.
+        short[] tone = Tones(Math.Pow(10, -23 / 20.0), Math.Pow(10, -23 / 20.0));
+        Assert.Equal(-23, Lufs(tone, tone), 0.1);
+        Assert.Equal(double.NegativeInfinity, Lufs(new short[96000], new short[96000]));
+    }
+
+    [Theory]
+    [InlineData(0.12, 0.12, 0, -9.5)]       // only turned up
+    [InlineData(0.12, 0.7, 0, -9.5)]        // peaks in the way
+    [InlineData(0.12, 0.12, -3, -12.5)]     // quieter on the author's wish
+    [InlineData(0.12, 0.12, 20, -6)]        // never louder than the loudest of the game
+    public void Sound_gets_the_level_of_the_games_own_stations(double amplitude, double burst, double authorGain, double expected)
+    {
+        short[] left = Tones(amplitude, burst), right = (short[])left.Clone();
+        GameLevel.Apply(left, right, Lufs(left, right), authorGain);
+        Assert.Equal(expected, Lufs(left, right), 0.4);
+        Assert.True(left.Max(s => Math.Abs((int)s)) <= 29200);      // -1 dB
+        Assert.Equal(left, right);
+    }
+
+    [Fact]
+    public void Very_short_or_silent_sound_is_no_problem()
+    {
+        foreach (int length in new[] { 0, 1, 100, 48000 })
+        {
+            short[] left = new short[length], right = new short[length];
+            if (length == 1) left[0] = short.MinValue;
+            GameLevel.Apply(left, right, -16, 0);
+            Assert.All(left, s => Assert.InRange((int)s, -29200, 0));
+        }
+    }
+
     [Fact]
     public void Same_packs_give_the_same_bytes()
     {
