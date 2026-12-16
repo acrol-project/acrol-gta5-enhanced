@@ -69,6 +69,7 @@ ACROL never modifies the game's original files. It only writes inside the `mods`
 You install these yourself. ACROL does not bundle them. The [install guide](docs/install.md) goes through them one by one.
 
 - GTA V Enhanced (PC).
+- The .NET 10 runtime.
 - An ASI loader and OpenRPF, which make the game load archives from the `mods` folder.
 - [OpenRAGE](https://github.com/Two-Play/openrage), which `sync` uses to copy the game's `update.rpf`. Start its program once first, so that it sets itself up for your game.
 - An empty file named `rpf.cache.disable` in the game folder. All our tests had it; whether it is needed is not known.
@@ -90,6 +91,15 @@ You do not need a community HUD file.
 dotnet build
 dotnet test
 ```
+
+To use your own build, publish both programs into one folder. `acrol` finds its GTA V part there:
+
+```
+dotnet publish ../acrol-core/src/Acrol.Cli -c Release -o ACROL-folder
+dotnet publish src/Acrol.Gta5.Cli -c Release -o ACROL-folder
+```
+
+`pack.ps1` makes the files of a release. Pushing a tag such as `v0.1.0` does the same on GitHub and leaves a draft release. It needs its notes in `docs/release-notes`.
 
 ## Content policy
 

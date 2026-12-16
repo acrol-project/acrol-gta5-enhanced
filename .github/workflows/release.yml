@@ -1,0 +1,40 @@
+name: Release
+
+# A tag such as v0.1.0 makes a draft release. Someone has to look at it and publish it.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+env:
+  # The version of acrol-core that goes into the zip. It must have a tag of that name.
+  CORE_VERSION: 0.1.0
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: acrol-gta5-enhanced
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: acrol-gta5-enhanced
+      - uses: actions/checkout@v7
+        with:
+          repository: acrol-project/acrol-core
+          ref: v${{ env.CORE_VERSION }}
+          path: acrol-core
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: choco install ffmpeg --no-progress -y
+      - run: dotnet test -c Release
+      - run: ./pack.ps1 -Version $env:GITHUB_REF_NAME.Substring(1) -CoreVersion $env:CORE_VERSION
+      - run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title "ACROL for GTA V Enhanced $version" --notes-file "docs/release-notes/$version.md" "artifacts/ACROL-GTA5-Enhanced-$version.zip" artifacts/synthetic-fm.radiopack
+        env:
+          GH_TOKEN: ${{ github.token }}

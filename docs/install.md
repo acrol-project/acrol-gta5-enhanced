@@ -39,37 +39,25 @@ Remember where `openrage.exe` is.
 
 ## 3. Install ACROL
 
-There is no ready-made download yet, so you build it once. Install [Git](https://git-scm.com/), the [.NET 10 SDK](https://dotnet.microsoft.com/download) and, if you want to make stations yourself, [ffmpeg](https://ffmpeg.org/download.html):
+1. Install the .NET 10 runtime from Microsoft, which ACROL runs on:
 
-```powershell
-winget install Git.Git Microsoft.DotNet.SDK.10 Gyan.FFmpeg
-```
+   ```powershell
+   winget install Microsoft.DotNet.Runtime.10
+   ```
 
-Open a **new** PowerShell window, go to a folder for the source code, and run these one by one:
+2. Download `ACROL-GTA5-Enhanced-<version>.zip` from the [latest release](https://github.com/acrol-project/acrol-gta5-enhanced/releases/latest).
+3. Right-click the zip, choose **Properties**, tick **Unblock** if it is there, and press OK. Otherwise Windows may refuse to start the programs.
+4. Right-click it again, choose **Extract All**, and enter `C:\Users\<you>` as the folder. The zip has a folder `ACROL` inside, so you get `C:\Users\<you>\ACROL` with `acrol.exe` in it.
 
-```powershell
-git clone https://github.com/acrol-project/acrol-core
-```
+You can also [build it yourself](../README.md#building).
 
-```powershell
-git clone https://github.com/acrol-project/acrol-gta5-enhanced
-```
-
-```powershell
-dotnet publish acrol-core\src\Acrol.Cli -c Release -o "$HOME\ACROL"
-```
-
-```powershell
-dotnet publish acrol-gta5-enhanced\src\Acrol.Gta5.Cli -c Release -o "$HOME\ACROL"
-```
-
-Both programs go into the same folder on purpose: `acrol` finds its GTA V part there. To be able to type `acrol` anywhere, add that folder to your PATH:
+To be able to type `acrol` anywhere, add that folder to your PATH. In PowerShell:
 
 ```powershell
 [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$HOME\ACROL", "User")
 ```
 
-Open a new PowerShell window again and check that this prints a list of commands:
+Open a **new** PowerShell window and check that this prints a list of commands:
 
 ```powershell
 acrol gta5 --help
@@ -79,17 +67,7 @@ acrol gta5 --help
 
 Put `.radiopack` files in `Documents\ACROL\stations`. Create the folder if it does not exist.
 
-No station at hand? Make the test station, which plays generated tones. This needs ffmpeg:
-
-```powershell
-acrol example test-station
-```
-
-```powershell
-acrol build test-station
-```
-
-Then move `synthetic-fm.radiopack` into the stations folder. To make a real one, see [Make your own station](https://github.com/acrol-project/acrol-core/blob/main/docs/make-a-station.md).
+No station at hand? Download `synthetic-fm.radiopack` from the [latest release](https://github.com/acrol-project/acrol-gta5-enhanced/releases/latest). It is a test station that plays generated tones. To make a real one, see [Make your own station](https://github.com/acrol-project/acrol-core/blob/main/docs/make-a-station.md).
 
 ## 5. Put it in the game
 
