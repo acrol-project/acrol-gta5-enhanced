@@ -17,7 +17,7 @@ public sealed class WheelIconTests
         for (int y = 0; y < Size; y++)
             for (int x = 0; x < Size; x++)
             {
-                double far = Math.Sqrt(Math.Pow(x - 63.5, 2) + Math.Pow(y - 63.5, 2));
+                double far = Far(y * Size + x);
                 bool box = x is >= 40 and < 70 && y is >= 45 and < 80 && !(x is >= 50 and < 60 && y is >= 55 and < 65);
                 bool corners = x is >= 75 and < 85 && y is >= 50 and < 60 || x is >= 85 and < 95 && y is >= 60 and < 70;
                 light[y * Size + x] = (byte)(box || corners ? 255 : 255 * Math.Clamp(5 - Math.Abs(far - 56), 0, 1));
@@ -31,11 +31,26 @@ public sealed class WheelIconTests
     public void The_icon_in_the_movie_looks_like_the_logo()
     {
         byte[] light = Picture(), movie = HudMovie.SetIcons(FakeGame.Movie(), [Icon(1, light)]);
-        bool[] drawn = Draw(Shape(movie, 41));
-        int wrong = Enumerable.Range(0, light.Length).Count(i => light[i] is 0 or 255 && drawn[i] != (light[i] == 255));
+        int[] drawn = Draw(Shape(movie, 41));
+        int wrong = Enumerable.Range(0, light.Length).Count(i => light[i] is 0 or 255 && Far(i) is < 63.5 or > 64.5 && drawn[i] != (light[i] == 255 ? 2 : Far(i) < 64 ? 1 : 0));
         Assert.InRange(wrong, 0, 25);
-        Assert.Contains(true, drawn);
+        Assert.Contains(2, drawn);
     }
+
+    [Fact]
+    public void The_icon_is_round_and_black_like_the_games_own()
+    {
+        int[] dark = Draw(Shape(HudMovie.SetIcons(FakeGame.Movie(), [Icon(1, new byte[Size * Size])]), 41));
+        int[] bright = Draw(Shape(HudMovie.SetIcons(FakeGame.Movie(), [Icon(1, Enumerable.Repeat((byte)255, Size * Size).ToArray())]), 41));
+        Assert.All(Enumerable.Range(0, Size * Size).Where(i => Far(i) is < 62 or > 65), i =>
+        {
+            Assert.Equal(Far(i) < 64 ? 1 : 0, dark[i]);
+            Assert.Equal(Far(i) < 64 ? 2 : 0, bright[i]);
+        });
+    }
+
+    /// <summary>How far a pixel is from the middle.</summary>
+    private static double Far(int i) => Math.Sqrt(Math.Pow(i % Size - 63.5, 2) + Math.Pow(i / Size - 63.5, 2));
 
     [Fact]
     public void Icons_are_added_replaced_and_removed_without_a_trace()
@@ -90,15 +105,27 @@ public sealed class WheelIconTests
         int boundsBits = U(5);
         bit += 4 * boundsBits;
         bit = (bit + 7) / 8 * 8;
-        Assert.Equal([1, 0, 255, 255, 255, 0], Enumerable.Range(0, 6).Select(_ => U(8)));
+        Assert.Equal([2, 0, 0, 0, 0, 0, 255, 255, 255, 0], Enumerable.Range(0, 10).Select(_ => U(8)));
         int fillBits = U(4), lineBits = U(4), x = 0, y = 0, left = 0, right = 0;
         var lines = new List<(int, int, int, int, int, int)>();
         while (true)
         {
             if (U(1) == 1)
             {
-                Assert.Equal(1, U(1));
+                bool straight = U(1) == 1;
                 int n = U(4) + 2, dx = 0, dy = 0;
+                if (!straight)
+                {
+                    int bx = x + S(n), by = y + S(n), ex = bx + S(n), ey = by + S(n), fx = x, fy = y;
+                    for (int i = 1; i <= 8; i++)        // a few short lines instead of the curve
+                    {
+                        double b = i / 8.0, a = 1 - b;
+                        int tx = (int)Math.Round(a * a * fx + 2 * a * b * bx + b * b * ex), ty = (int)Math.Round(a * a * fy + 2 * a * b * by + b * b * ey);
+                        lines.Add((x, y, tx, ty, left, right));
+                        (x, y) = (tx, ty);
+                    }
+                    continue;
+                }
                 if (U(1) == 1) (dx, dy) = (S(n), S(n));
                 else if (U(1) == 1) dy = S(n);
                 else dx = S(n);
@@ -115,9 +142,10 @@ public sealed class WheelIconTests
         }
     }
 
-    private static bool[] Draw(List<(int X0, int Y0, int X1, int Y1, int Left, int Right)> lines)
+    /// <summary>The number of the fill at each pixel: 0 nothing, 1 black, 2 white.</summary>
+    private static int[] Draw(List<(int X0, int Y0, int X1, int Y1, int Left, int Right)> lines)
     {
-        var result = new bool[Size * Size];
+        var result = new int[Size * Size];
         for (int row = 0; row < Size; row++)
         {
             double y = -640 + (row + 0.513) * 10;               // never exactly on a corner
@@ -131,7 +159,7 @@ public sealed class WheelIconTests
                     Assert.Equal(inside, crossings[next].Before);
                     inside = crossings[next].After;
                 }
-                result[row * Size + column] = inside == 1;
+                result[row * Size + column] = inside;
             }
         }
         return result;

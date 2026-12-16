@@ -43,7 +43,7 @@ Sound is brought to the level of the game's own stations, which is louder than t
 
 Each station keeps its place on the wheel: the places are remembered in `gta5-enhanced.json` in the stations folder, and you can edit that file.
 
-The wheel icon is made from the station's `logoMono`: light parts become a white shape. Without a `logoMono`, the colour logo is used, which rarely looks good. This way of adding icons is new and not yet confirmed in the game. The wheel may show only about 12 added stations. See [docs/hud-limits.md](docs/hud-limits.md).
+The wheel icon is made from the station's `logoMono`: light parts become a white shape on a black disc, like the game's own icons. The icon is round, so anything in the corners of the logo is cut off. Without a `logoMono`, the colour logo is used, which rarely looks good. The wheel may show only about 12 added stations. See [docs/hud-limits.md](docs/hud-limits.md).
 
 Do not share the files that `sync` makes: they contain your stations' music and parts of the game. Share `.radiopack` files you have the rights to instead.
 

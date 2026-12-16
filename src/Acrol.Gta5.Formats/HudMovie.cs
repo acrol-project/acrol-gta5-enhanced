@@ -8,7 +8,8 @@ namespace Acrol.Gta5.Formats
 {
     /// <summary>
     /// Adds station icons to hud.gfx, the Flash movie that draws the radio wheel. The wheel looks up an exported clip
-    /// named like the station. We add such clips, each showing a white vector shape, and leave everything else alone.
+    /// named like the station. We add such clips, each showing a white vector shape on a black disc, and leave everything
+    /// else alone.
     /// </summary>
     public static class HudMovie
     {
@@ -101,6 +102,13 @@ namespace Acrol.Gta5.Formats
             0, 0
         };
 
+        /// <summary>A full circle, clockwise: in turn the point a curve bends towards and the point where it ends.</summary>
+        private static readonly LogoOutline.Point[] Disc = new[]
+        {
+            (640, -265), (640, 0), (640, 265), (453, 453), (265, 640), (0, 640), (-265, 640), (-453, 453),
+            (-640, 265), (-640, 0), (-640, -265), (-453, -453), (-265, -640), (0, -640), (265, -640), (453, -453)
+        }.Select(p => new LogoOutline.Point(p.Item1, p.Item2)).ToArray();
+
         private static byte[] Shape(int id, IReadOnlyList<LogoOutline.Point[]> outlines)
         {
             var b = new BitWriter();
@@ -110,17 +118,33 @@ namespace Acrol.Gta5.Formats
             b.Bits(12, 5);
             foreach (int side in new[] { -half, half, -half, half }) b.Bits(side, 12);
             b.Align();
-            foreach (int v in new[] { 1, 0, 0xFF, 0xFF, 0xFF, 0 }) b.Byte(v);       // one fill, plain white; no lines
-            b.Bits(1, 4);                                                           // bits per fill number
+            foreach (int v in new[] { 2, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0 }) b.Byte(v);   // fills: 1 black, 2 white; no lines
+            b.Bits(2, 4);                                                           // bits per fill number
             b.Bits(0, 4);
+
+            // The disc, with the same eight curves as the game's own icons.
+            b.Bits(0b000101, 6);                                                    // move, then fill on the right-hand side
+            b.Bits(14, 5);
+            b.Bits(Disc[Disc.Length - 1].X, 14);
+            b.Bits(Disc[Disc.Length - 1].Y, 14);
+            b.Bits(1, 2);
+            for (int i = 0; i < Disc.Length; i += 2)
+            {
+                LogoOutline.Point from = Disc[(i + Disc.Length - 1) % Disc.Length], bend = Disc[i], to = Disc[i + 1];
+                b.Bits(0b10, 2);                                                    // curve
+                b.Bits(12 - 2, 4);
+                foreach (int v in new[] { bend.X - from.X, bend.Y - from.Y, to.X - bend.X, to.Y - bend.Y }) b.Bits(v, 12);
+            }
+
             foreach (LogoOutline.Point[] outline in outlines)
             {
                 LogoOutline.Point from = outline[outline.Length - 1];
-                b.Bits(0b000101, 6);                                                // move, then fill on the right-hand side
+                b.Bits(0b000111, 6);                                                // move, then fill on both sides
                 b.Bits(14, 5);
                 b.Bits(from.X, 14);
                 b.Bits(from.Y, 14);
-                b.Bits(1, 1);
+                b.Bits(1, 2);
+                b.Bits(2, 2);
                 foreach (LogoOutline.Point to in outline)
                 {
                     int dx = to.X - from.X, dy = to.Y - from.Y;

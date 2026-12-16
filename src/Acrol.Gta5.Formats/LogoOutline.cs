@@ -20,23 +20,35 @@ namespace Acrol.Gta5.Formats
             public int Y { get; }
         }
 
-        /// <param name="light">Lightness of each pixel, row by row, of a square picture.</param>
+        /// <param name="light">Lightness of each pixel, row by row, of a square picture. What lies outside the round icon is cut off.</param>
         /// <returns>Closed outlines, with the light side always on the right when walking along them. Empty for a dark picture.</returns>
         public static IReadOnlyList<Point[]> Trace(byte[] light, int size)
         {
             if (light == null) throw new ArgumentNullException(nameof(light));
             if (size < 1 || light.Length != size * size) throw new ArgumentException("The picture must be square.", nameof(light));
-            List<(double X, double Y)[]> full = Contours(light, size);
+            List<(double X, double Y)[]> full = Contours(Round(light, size), size);
             for (double tolerance = 0.15; ; tolerance *= 1.3)
             {
                 double scale = (double)Units / size;
                 List<Point[]> result = full.Select(c => Simplify(c, tolerance)).Where(c => Math.Abs(Area(c)) >= 1.5)
-                    .Select(c => c.Select(p => new Point(Round(p.X), Round(p.Y))).ToArray()).ToList();
+                    .Select(c => c.Select(p => new Point(ToUnits(p.X), ToUnits(p.Y))).ToArray()).ToList();
                 // Very busy pictures: give up the smallest details last.
                 if (result.Sum(c => c.Length) <= MaxCorners || tolerance > 3) return Largest(result);
 
-                int Round(double v) => (int)Math.Max(-Units / 2, Math.Min(Units / 2, Math.Round(v * scale) - Units / 2));
+                int ToUnits(double v) => (int)Math.Max(-Units / 2, Math.Min(Units / 2, Math.Round(v * scale) - Units / 2));
             }
+        }
+
+        /// <summary>Darkens what is outside the circle. It ends a little early, so that no outline touches the icon's edge.</summary>
+        private static byte[] Round(byte[] light, int size)
+        {
+            var result = new byte[light.Length];
+            for (int i = 0; i < light.Length; i++)
+            {
+                double x = i % size + 0.5 - size / 2.0, y = i / size + 0.5 - size / 2.0;
+                result[i] = (byte)(light[i] * Math.Max(0, Math.Min(1, size / 2.0 - Math.Sqrt(x * x + y * y))));
+            }
+            return result;
         }
 
         private static List<Point[]> Largest(List<Point[]> outlines)
