@@ -139,7 +139,12 @@ First station made with `acrol build` and `acrol gta5 sync` (three songs, one DJ
 - **DJ clips and many adverts are one-channel files** at about -13 LUFS (DJ clips from -9.5 to -15.3). Their two channel sounds play the same wave on the left and on the right, which adds 3 dB, so they reach about -10 as heard.
 - **No volume setting is involved.** In 15 lists of three stations, the first sound has the same settings as ours, and no volume field. Adverts differ in one flag value (`0xAA90A6AA`). Station records differ from ours in their flags only. The reference pack has our station flags, and its audio lies between -8.5 and -11.9 LUFS.
 - **Headroom field** of the audio format chunk: ours is 0. Base-game files hold values from about -200 to 415, probably hundredths of a decibel. Whether the game uses it is not known; it is too small to explain the difference.
-- **Fix:** `sync` brings everything to -9.5 LUFS plus the author's `gainDb`, -6 at most, with a limiter at -1 dB. The first station's songs then measure -9.7. Not yet heard in the game.
+- **Fix:** `sync` brings everything to -9.5 LUFS plus the author's `gainDb`, -6 at most, with a limiter at -1 dB. The first station's songs then measure -9.7. Confirmed by ear in the game: the volume matches the stock stations.
+
+## Wheel icons
+
+- The community `hud.ytd` holds five 512x512 sheets (BC1, one mip level) named `gtav_radio_stations_texture_512` and `..._texture02_512` to `..._texture05_512`. Each is a grid of 4 by 4 icons of 128x128, white on black. The free slots are tiles with the text `COMMUNITY SLOT NN`.
+- So a station's own icon means drawing over its tile in the player's `mods` copy of that file, inside `update.rpf`. Nothing in an add-on pack is known to do it. Not tried yet.
 
 ## Our own writers
 
