@@ -4,7 +4,10 @@ Every dependency is checked for compatibility with the MIT licence before it is 
 
 ## Shipped with this backend
 
-None yet.
+| Package | Version | Licence | Used for |
+|---|---|---|---|
+| NVorbis | 0.10.5 | MIT, Copyright (c) 2020 Andrew Ward | Decoding the Ogg Vorbis audio of station packs |
+| Newtonsoft.Json | 13.0.3 | MIT, Copyright (c) 2007 James Newton-King | Reading station packs (through acrol-core) |
 
 ## Build and test only (not shipped)
 

@@ -28,21 +28,37 @@ namespace Acrol.Gta5.Formats
     /// <summary>One pre-mixed stereo stream. The game plays it from start to end.</summary>
     public sealed class RadioStream
     {
+        private readonly Func<(short[] Left, short[] Right)> _load;
+
         public RadioStream(string name, int sampleRate, short[] left, short[] right)
+            : this(name, sampleRate, (left ?? throw new ArgumentNullException(nameof(left))).Length, () => (left, right))
+        {
+            if (right == null) throw new ArgumentNullException(nameof(right));
+            if (left.Length != right.Length) throw new ArgumentException("Both channels must have the same length.");
+        }
+
+        /// <summary>A stream whose sound is fetched only while it is being written, so that a large pack never sits in memory.</summary>
+        /// <param name="frames">Samples per channel. <paramref name="load"/> must return exactly this many.</param>
+        public RadioStream(string name, int sampleRate, int frames, Func<(short[] Left, short[] Right)> load)
         {
             Name = RadioDlcPackWriter.CheckName(name, nameof(name));
             SampleRate = sampleRate;
-            Left = left ?? throw new ArgumentNullException(nameof(left));
-            Right = right ?? throw new ArgumentNullException(nameof(right));
-            if (left.Length != right.Length) throw new ArgumentException("Both channels must have the same length.");
+            Frames = frames;
+            _load = load ?? throw new ArgumentNullException(nameof(load));
         }
 
         public string Name { get; }
         public int SampleRate { get; }
-        public short[] Left { get; }
-        public short[] Right { get; }
+        public int Frames { get; }
         public List<RadioCue> Cues { get; } = new List<RadioCue>();
-        public int DurationMs => (int)(Left.LongLength * 1000 / SampleRate);
+        public int DurationMs => (int)((long)Frames * 1000 / SampleRate);
+
+        internal (short[] Left, short[] Right) Load()
+        {
+            (short[] left, short[] right) = _load();
+            if (left.Length != Frames || right.Length != Frames) throw new InvalidOperationException($"Stream '{Name}' does not have the announced length.");
+            return (left, right);
+        }
 
         /// <summary>Start of the opening stretch a DJ may talk over. The game's own songs never start it at zero.</summary>
         public int DjIntroStartMs { get; set; } = 1000;
@@ -246,11 +262,12 @@ namespace Acrol.Gta5.Formats
 
             foreach (RadioStream stream in streams)
             {
-                var awc = new AwcStreamWriter(
-                    new[] { new AwcChannel(stream.Name + "_left", stream.Left), new AwcChannel(stream.Name + "_right", stream.Right) },
-                    stream.SampleRate,
-                    Markers(stream, cueIds));
-                rpf.AddFile($"x64/audio/sfx/{WavePack}/{stream.Name.ToLowerInvariant()}.awc", awc.ComputeLength(), awc.Write);
+                List<AwcMarker> markers = Markers(stream, cueIds);
+                rpf.AddFile($"x64/audio/sfx/{WavePack}/{stream.Name.ToLowerInvariant()}.awc", AwcStreamWriter.ComputeLength(2, stream.Frames, markers.Count), target =>
+                {
+                    (short[] left, short[] right) = stream.Load();
+                    new AwcStreamWriter(new[] { new AwcChannel(stream.Name + "_left", left), new AwcChannel(stream.Name + "_right", right) }, stream.SampleRate, markers).Write(target);
+                });
             }
 
             if (HasDjLines) AddDjSpeech(rpf);

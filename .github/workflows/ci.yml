@@ -11,8 +11,17 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: acrol-gta5-enhanced
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: acrol-gta5-enhanced
+      - uses: actions/checkout@v4
+        with:
+          repository: Harkansky/acrol-core
+          path: acrol-core
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x

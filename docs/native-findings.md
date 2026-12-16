@@ -133,7 +133,7 @@ Fourth game test: six stations, each changing one thing from the scheduled contr
 
 ## Our own writers
 
-- `acrol-gta5 spike-pack <folder>` builds a test station from generated tones with our own code: archive, audio container, sound data, radio data and text.
+- The tests below used a temporary command, `spike-pack`, which built test stations from generated tones with our own code: archive, audio container, sound data, radio data and text. `acrol gta5 sync` has replaced it; commit `4312f1c` is the last one that has it.
 - OpenRAGE 0.8.0 reads the result without errors (`verify`), lists the expected entries, and decodes the audio to the tones we generated, with left and right as intended.
 - First game test, build 1.0.1158.16, with the reference pack also installed: the station is on the wheel under its name, the slot 49 icon is white text reading "COMMUNITY SLOT 49", audio plays with correct stereo, the stream loops, engine cut-off and muffling work, and the reference pack's six stations are unaffected. This also shows an unencrypted DLC pack loads.
 - In that test the share prompt appeared during tracks and not between them, so the `trackid` markers are read. Title and artist did not show. Track text was only in the pack's `trackid.gxt2`, with numbers from 31000.

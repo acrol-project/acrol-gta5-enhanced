@@ -8,5 +8,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Until acrol-core is published as a package, it is expected in a folder next to this repository. -->
+    <AcrolCoreFolder Condition="'$(AcrolCoreFolder)' == ''">$(MSBuildThisFileDirectory)..\acrol-core\</AcrolCoreFolder>
   </PropertyGroup>
 </Project>

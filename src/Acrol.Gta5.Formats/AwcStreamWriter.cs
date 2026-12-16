@@ -91,24 +91,48 @@ namespace Acrol.Gta5.Formats
             if (_samples > uint.MaxValue) throw new ArgumentException("The stream is too long.", nameof(channels));
 
             int n = _channels.Count;
-            _entriesPerBlock = Math.Min((BlockSize - BlockHeaderArea) / (ImaAdpcm.ChunkBytes * n), (BlockHeaderArea - ChannelHeaderBytes * n) / (4 * n));
+            _entriesPerBlock = EntriesPerBlock(n);
             if (_entriesPerBlock < 1) throw new ArgumentException("Too many channels.", nameof(channels));
 
-            long chunks = (_samples + ImaAdpcm.SamplesPerChunk - 1) / ImaAdpcm.SamplesPerChunk;
-            _blockCount = (int)((chunks + _entriesPerBlock - 1) / _entriesPerBlock);
-            if ((long)_blockCount * BlockSize > MaxDataBytes) throw new ArgumentException("The stream is too long for one container.", nameof(channels));
+            if (!Fits(n, _samples)) throw new ArgumentException("The stream is too long for one container.", nameof(channels));
+            _blockCount = (int)Blocks(n, _samples);
         }
+
+        /// <summary>Whether a stream of this many samples per channel can be stored in one container.</summary>
+        public static bool Fits(int channels, long samples) => Blocks(channels, samples) * BlockSize <= MaxDataBytes;
+
+        /// <summary>Size of the container for a stream, known before its sound is.</summary>
+        public static long ComputeLength(int channels, long samples, int markers)
+        {
+            long blocks = Blocks(channels, samples);
+            return HeaderBytes(channels, (int)blocks, markers) + blocks * BlockSize;
+        }
+
+        private static int EntriesPerBlock(int channels) =>
+            Math.Min((BlockSize - BlockHeaderArea) / (ImaAdpcm.ChunkBytes * channels), (BlockHeaderArea - ChannelHeaderBytes * channels) / (4 * channels));
+
+        private static long Blocks(int channels, long samples)
+        {
+            long chunks = (samples + ImaAdpcm.SamplesPerChunk - 1) / ImaAdpcm.SamplesPerChunk;
+            int perBlock = EntriesPerBlock(channels);
+            return (chunks + perBlock - 1) / perBlock;
+        }
+
+        private static int TableSize(int channels, int markers) => 16 + 6 * (channels + 1) + 8 * (markers > 0 ? 4 : 3);
+
+        private static int HeaderBytes(int channels, int blocks, int markers) =>
+            (TableSize(channels, markers) + 12 + 16 * channels + 16 * markers + 4 * blocks + 15) / 16 * 16;
 
         public static uint WaveId(string name) => Joaat.Hash(name) & 0x1FFFFFFF;
 
         private int SamplesPerBlock => _entriesPerBlock * ImaAdpcm.SamplesPerChunk;
         private int StreamCount => _channels.Count + 1;
         private int ChunkCount => _markers.Count > 0 ? 4 : 3;
-        private int TableBytes => 16 + 2 * StreamCount + 4 * StreamCount + 8 * ChunkCount;
+        private int TableBytes => TableSize(_channels.Count, _markers.Count);
         private int FormatBytes => 12 + 16 * _channels.Count;
         private int MarkerBytes => 16 * _markers.Count;
         private int SeekBytes => 4 * _blockCount;
-        private int DataOffset => (TableBytes + FormatBytes + MarkerBytes + SeekBytes + 15) / 16 * 16;
+        private int DataOffset => HeaderBytes(_channels.Count, _blockCount, _markers.Count);
 
         public long ComputeLength() => DataOffset + (long)_blockCount * BlockSize;
 

@@ -8,11 +8,23 @@ The GTA V Enhanced backend of **ACROL** (Arkan's Custom Radio Open Loader). It c
 
 ## Status
 
-Early development. Nothing is usable yet. Findings from in-game tests are recorded in [docs/native-findings.md](docs/native-findings.md).
+Early development. `acrol gta5 sync` compiles and installs stations with songs, idents, adverts and DJ clips between songs. Findings from in-game tests are recorded in [docs/native-findings.md](docs/native-findings.md).
 
 ## How it works
 
 `acrol gta5 sync` compiles every built pack in your stations folder into a single add-on pack inside the game's `mods` folder. The game loads it at boot. There is no hot reload: after adding or changing stations, run `sync` again and restart the game.
+
+Put your `.radiopack` files in `Documents\ACROL\stations`, close the game, then run:
+
+```
+acrol gta5 sync
+```
+
+It shows what each station will get, compiles everything, and asks before writing to the game folder. `--dry-run` only looks. `--output <file>` compiles without touching the game. Run `acrol-gta5 --help` for all options.
+
+Each station keeps its place on the wheel: the places are remembered in `gta5-enhanced-slots.json` in the stations folder, and you can edit that file. There are 15 places.
+
+Not supported yet: your own wheel logo, scheduling wishes (`rotation`, `weight`), and DJ clips about one particular song.
 
 ACROL never modifies the game's original files. It only writes inside the `mods` folder.
 
@@ -22,6 +34,8 @@ You install these yourself. ACROL does not bundle them:
 
 - GTA V Enhanced (PC).
 - An ASI loader and OpenRPF, which make the game load archives from the `mods` folder.
+- A copy of `update.rpf` in `mods\update`, whose `common\data\dlclist.xml` has the line `<Item>dlcpacks:/acrol/</Item>`. You add it once, with a tool such as OpenRAGE, and again after each game update.
+- The community HUD files with extra wheel slots, in that same copy.
 
 More prerequisites may be added as development progresses.
 
@@ -32,6 +46,8 @@ More prerequisites may be added as development progresses.
 - **Later:** custom wheel logos, automatic registration, character reactions to the music.
 
 ## Building
+
+[acrol-core](https://github.com/Harkansky/acrol-core) must be in a folder next to this one, named `acrol-core`.
 
 ```
 dotnet build
