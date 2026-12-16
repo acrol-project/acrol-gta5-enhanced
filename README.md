@@ -79,8 +79,9 @@ You do not need a community HUD file.
 
 ## Roadmap
 
-- **First version:** stations with music, idents, adverts and DJ clips **between** songs, with title and artist on screen.
+- **Done (0.1.0):** stations with music, idents, adverts and DJ clips **between** songs, with title and artist on screen.
 - **Later:** DJ talking **over** the start and end of songs. The data can be written, but the game has not played it in our tests. See [docs/native-findings.md](docs/native-findings.md).
+- **Later:** a pleasant starter station as an optional download, made only of music free to share (CC0), with the source of every song listed.
 - **Later:** character reactions to the music.
 
 ## Building
