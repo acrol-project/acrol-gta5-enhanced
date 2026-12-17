@@ -26,7 +26,7 @@ ACROL starts two programs that you install yourself, [OpenRAGE](https://github.c
 
 ## Changes to your computer
 
-ACROL writes to the `mods` folder of the game, after asking. It never changes the game's original files. Your stations are in `Documents\ACROL`, and the app's settings in `%APPDATA%\ACROL`. **Take out** on the app's Settings page, or `acrol gta5 uninstall`, takes its changes to the game out again. To remove ACROL itself, delete its folder, and its entry in your PATH if you made one.
+ACROL writes to the `mods` folder of each game you use it with, after asking. It never changes the game's original files. If Windows protects that folder, ACROL asks Windows once for each game to let your account change it. That permission covers `mods` only, also counts for other programs you run, and goes away when you delete the folder. Your stations are in `Documents\ACROL`, and the app's settings in `%APPDATA%\ACROL`. **Take out** on the app's Settings page, or `acrol gta5 uninstall`, takes its stations and other changes to the game's files out again. To remove ACROL itself, delete its folder, and its entry in your PATH if you made one.
 
 ## Reporting a problem
 

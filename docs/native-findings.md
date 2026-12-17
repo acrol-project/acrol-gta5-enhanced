@@ -1,6 +1,12 @@
-# Native radio findings (GTA V Enhanced)
+# Native radio findings (GTA V)
 
-What we have observed ourselves, in our own words. Each entry states the game build it was observed on. Anything not listed here is still a hypothesis.
+What we have observed ourselves, in our own words. Each entry states the game build it was observed on. Anything not listed here is still a hypothesis. Everything is about Enhanced, unless it says Legacy.
+
+## Legacy (build 1.0.3889.0)
+
+- **A pack compiled for Enhanced works unchanged.** An ACROL station appeared on the wheel and played. `mods` was read by RageOpenV 1.0, loaded by `dinput8.dll` from the Script Hook V package.
+- The game's own `hud.gfx` is the same file, byte for byte, in both editions. So wheel icons are added in the same way.
+- The copy of `update.rpf` takes about 2 GB instead of 3.
 
 ## Test setup
 
