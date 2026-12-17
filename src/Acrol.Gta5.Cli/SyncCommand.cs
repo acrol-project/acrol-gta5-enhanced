@@ -15,6 +15,9 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
     public string StationsFolder { get; init; } = DefaultStationsFolder;
     public string? GameFolder { get; init; }
 
+    /// <summary>Null to let the game folder decide, or what is installed.</summary>
+    public GameEdition? Edition { get; init; }
+
     /// <summary>Location of OpenRAGE. Remembered after a successful run.</summary>
     public string? OpenRageFile { get; init; }
 
@@ -38,9 +41,11 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
     /// <summary>Returns whether the stations were compiled and, unless told otherwise, installed.</summary>
     public bool Run()
     {
-        GameInstall? game = OutputFile == null ? GameInstall.Find(GameFolder) : null;
+        GameInstall? game = OutputFile == null ? GameInstall.Find(GameFolder, Edition) : null;
+        GameEdition edition = game?.Edition ?? Edition ?? GameEdition.Enhanced;
+        if (game != null) output.WriteLine($"Game: {edition.Name}, {game.Folder}");
         List<(string Path, StationPack Pack)> packs = LoadPacks();
-        SyncState state = SyncState.Load(StationsFolder);
+        SyncState state = SyncState.Load(StationsFolder, edition);
 
         state.Places = state.Assign(packs.Select(p => p.Pack.Id));
         var writer = new RadioDlcPackWriter(PackName);
@@ -68,7 +73,7 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
             if (!DryRun)
             {
                 Build(writer, Path.GetFullPath(OutputFile));
-                state.Save(StationsFolder);
+                state.Save(StationsFolder, edition);
             }
             output.WriteLine(DryRun ? "Dry run: nothing was written." : $"Wrote {Path.GetFullPath(OutputFile)}. The game folder was not touched, so the wheel has no icons for it.");
             return true;
@@ -86,7 +91,7 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
         output.WriteLine("In the game's mods folder, this " + (DryRun ? "would be" : "will be") + " written:");
         var changes = new List<PlannedChange> { new(game.PackFile, "your stations") };
         if (replace) changes.Add(new(game.UpdateCopy, "the outdated copy is deleted for good. Changes by other mods in it have to be installed again"));
-        if (firstCopy) changes.Add(new(game.UpdateCopy, "a copy of the game's own file (3 GB), with your stations added to the radio wheel"));
+        if (firstCopy) changes.Add(new(game.UpdateCopy, $"a copy of the game's own file ({game.CopySize}), with your stations added to the radio wheel"));
         else if (setupChanges) changes.Add(new(game.UpdateCopy, "icons and registration of your stations"));
         foreach (PlannedChange c in changes) output.WriteLine($"  - {c.Path}: {c.Text}");
         if (DryRun)
@@ -110,7 +115,7 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
             // The pack goes first: the game must never find a registered pack that is not there.
             Progress?.Invoke(done++, steps, "Copying the stations to the game");
             game.InstallPack(temporary);
-            Progress?.Invoke(done++, steps, firstCopy ? "Copying 3 GB and adding the stations to the radio wheel" : "Adding the stations to the radio wheel");
+            Progress?.Invoke(done++, steps, firstCopy ? $"Copying {game.CopySize} and adding the stations to the radio wheel" : "Adding the stations to the radio wheel");
             if (setupChanges) setup.Apply();
             Progress?.Invoke(steps, steps, "Done");
         }
@@ -120,7 +125,7 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
         }
         state.GameUpdate = game.UpdateVersion();
         state.Installed = packs.ToDictionary(p => p.Pack.Id, p => new InstalledStation(state.Places[p.Pack.Id], p.Pack.Name, p.Pack.Build!.ContentHash));
-        state.Save(StationsFolder);
+        state.Save(StationsFolder, edition);
         output.WriteLine("Installed. Start the game in Story Mode to hear it.");
         return true;
     }
@@ -128,8 +133,9 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
     /// <summary>Takes out everything of ours. The player's station files stay.</summary>
     public bool Uninstall()
     {
-        GameInstall game = GameInstall.Find(GameFolder);
-        SyncState state = SyncState.Load(StationsFolder);
+        GameInstall game = GameInstall.Find(GameFolder, Edition);
+        output.WriteLine($"Game: {game.Edition.Name}, {game.Folder}");
+        SyncState state = SyncState.Load(StationsFolder, game.Edition);
         bool outdated = game.CopyIsOutdated(state.GameUpdate);
         GameSetup setup = Setup(game, state);
         bool setupChanges = !setup.NeedsCopy && setup.Prepare(null);

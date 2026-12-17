@@ -7,37 +7,45 @@ namespace Acrol.Gta5.Cli;
 /// <summary>The player's game folder. ACROL writes only inside "mods": its own pack, and the copy of update.rpf.</summary>
 public sealed class GameInstall
 {
-    private const string Executable = "GTA5_Enhanced.exe";
-
     /// <summary>File names under which an ASI loader is commonly installed.</summary>
     private static readonly string[] Loaders = ["xinput1_4.dll", "dinput8.dll", "version.dll", "dsound.dll", "winmm.dll", "winhttp.dll"];
 
-    private GameInstall(string folder) => Folder = folder;
+    private GameInstall(string folder, GameEdition edition) => (Folder, Edition) = (folder, edition);
 
     public string Folder { get; }
+    public GameEdition Edition { get; }
     public string PackFile => Path.Combine(Folder, "mods", "update", "x64", "dlcpacks", "acrol", "dlc.rpf");
     public string UpdateCopy => Path.Combine(Folder, "mods", "update", "update.rpf");
     private FileInfo UpdateOriginal => new(Path.Combine(Folder, "update", "update.rpf"));
 
-    public static GameInstall Find(string? folder)
+    /// <param name="folder">The game folder, or null to look for the game.</param>
+    /// <param name="edition">The wanted edition. When null, the folder decides, or else the first edition that is installed.</param>
+    public static GameInstall Find(string? folder, GameEdition? edition) => Find(folder, edition, Registered);
+
+    internal static GameInstall Find(string? folder, GameEdition? edition, Func<GameEdition, string?> registered)
     {
-        folder ??= Registered() ?? throw new SyncException("GTA V Enhanced was not found. Pass its folder with --game.", "game-not-found");
-        folder = Path.GetFullPath(folder);
-        if (!File.Exists(Path.Combine(folder, Executable))) throw new SyncException($"\"{folder}\" does not contain {Executable}.", "game-not-found");
-        return new GameInstall(folder);
+        IReadOnlyList<GameEdition> wanted = edition != null ? [edition] : GameEdition.All;
+        foreach (GameEdition e in wanted)
+            if ((folder ?? registered(e)) is { Length: > 0 } f && File.Exists(Path.Combine(f, e.Executable)))
+                return new GameInstall(Path.TrimEndingDirectorySeparator(Path.GetFullPath(f)), e);
+        throw new SyncException(folder != null
+            ? $"\"{Path.GetFullPath(folder)}\" does not contain {string.Join(" or ", wanted.Select(e => e.Executable))}."
+            : $"{edition?.Name ?? "GTA V"} was not found. Pass its folder with --game.", "game-not-found");
     }
 
-    private static string? Registered() =>
-        OperatingSystem.IsWindows() ? Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Rockstar Games\GTAV Enhanced", "InstallFolder", null) as string : null;
+    private static string? Registered(GameEdition edition) =>
+        OperatingSystem.IsWindows() ? Registry.GetValue($@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Rockstar Games\{edition.RegistryKey}", "InstallFolder", null) as string : null;
 
     public bool HasLoader => Loaders.Any(f => File.Exists(Path.Combine(Folder, f)));
-    public bool HasOpenRpf => File.Exists(Path.Combine(Folder, "OpenRPF.asi"));
+
+    /// <summary>What makes the game read the "mods" folder, or null when there is nothing of the kind.</summary>
+    internal ModsLoader? ModsLoader => Edition.ModsLoaders.FirstOrDefault(l => File.Exists(Path.Combine(Folder, l.File)));
 
     /// <summary>What would keep the stations from showing up in the game. Looks only, changes nothing.</summary>
     public IEnumerable<string> Missing()
     {
-        if (!HasLoader) yield return "No ASI loader was found in the game folder. OpenRPF needs one.";
-        if (!HasOpenRpf) yield return "OpenRPF.asi is not in the game folder. Without it the game ignores the mods folder.";
+        if (!HasLoader) yield return $"No ASI loader was found in the game folder. {Edition.ModsLoaders[0].Name} needs one.";
+        if (ModsLoader == null) yield return $"{Edition.ModsLoaders[0].File} is not in the game folder. Without it the game ignores the mods folder.";
     }
 
     /// <summary>Tells one version of the game's original update.rpf from another.</summary>
@@ -53,6 +61,9 @@ public sealed class GameInstall
     public bool CopyIsOutdated(string? madeFrom) =>
         File.Exists(UpdateCopy) && (madeFrom != null ? madeFrom != UpdateVersion() : UpdateOriginal.LastWriteTimeUtc > File.GetLastWriteTimeUtc(UpdateCopy));
 
+    /// <summary>Size of the copy of update.rpf, to show: it differs between the editions.</summary>
+    public string CopySize => $"{Math.Max(1, Math.Round(UpdateOriginal.Length / 1e9))} GB";
+
     public void CheckSpaceForCopy()
     {
         long needed = UpdateOriginal.Length + 500_000_000, replaced = File.Exists(UpdateCopy) ? new FileInfo(UpdateCopy).Length : 0;
@@ -62,7 +73,7 @@ public sealed class GameInstall
 
     public void CheckNotRunning()
     {
-        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Executable)).Length > 0) throw new SyncException("The game is running. Close it and try again.", "game-running");
+        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Edition.Executable)).Length > 0) throw new SyncException("The game is running. Close it and try again.", "game-running");
     }
 
     public void InstallPack(string builtPack)

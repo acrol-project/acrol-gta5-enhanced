@@ -11,11 +11,11 @@ internal sealed class FakeGame : IArchiveTool
     private const string Update = "update/update.rpf/";
     private readonly Dictionary<string, byte[]> _files = new() { [Hud] = Movie(), [List] = Encoding.UTF8.GetBytes(DlcList) };
 
-    public FakeGame(string folder)
+    public FakeGame(string folder, GameEdition? edition = null)
     {
         Folder = folder;
         Directory.CreateDirectory(Path.Combine(folder, "update"));
-        File.WriteAllText(Path.Combine(folder, "GTA5_Enhanced.exe"), "game");
+        File.WriteAllText(Path.Combine(folder, (edition ?? GameEdition.Enhanced).Executable), "game");
         File.WriteAllText(Original, "original");
     }
 

@@ -5,7 +5,7 @@ return args switch
 {
     ["sync", .. var options] when ReadOptions(options) is { } o => Execute(o, c => c.Run()),
     ["uninstall", .. var options] when ReadOptions(options) is { } o && !o.ContainsKey("--output") && !o.ContainsKey("--replace-copy") => Execute(o, c => c.Uninstall()),
-    ["status", .. var options] when ReadOptions(options) is { } o && o.Keys.All(k => k is "--stations" or "--game" or "--openrage" or "--json") => Status(o),
+    ["status", .. var options] when ReadOptions(options) is { } o && o.Keys.All(k => k is "--stations" or "--game" or "--edition" or "--openrage" or "--json") => Status(o),
     [] or ["--help"] or ["-h"] => Help(Console.Out, 0),
     _ => Help(Console.Error, 2)
 };
@@ -13,7 +13,7 @@ return args switch
 static int Help(TextWriter output, int exitCode)
 {
     string version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
-    output.WriteLine($"acrol-gta5 {version} (GTA V Enhanced, Story Mode only)");
+    output.WriteLine($"acrol-gta5 {version} (GTA V Enhanced and Legacy, Story Mode only)");
     output.WriteLine();
     output.WriteLine("  acrol gta5 sync            Compile your stations and install them in the game, after asking.");
     output.WriteLine("  acrol gta5 status          Show which stations are in the game and what needs doing. Changes nothing.");
@@ -21,6 +21,7 @@ static int Help(TextWriter output, int exitCode)
     output.WriteLine();
     output.WriteLine("      --stations <folder>    Where your .radiopack files are. Default: Documents\\ACROL\\stations.");
     output.WriteLine("      --game <folder>        The game folder. Default: found through the Rockstar Games Launcher.");
+    output.WriteLine("      --edition <name>       enhanced or legacy. Default: what is in the game folder; if both are installed, enhanced.");
     output.WriteLine("      --openrage <file>      Where OpenRAGE is. Needed once; remembered. Default: found on the PATH.");
     output.WriteLine("      --dry-run              Show what would happen and write nothing.");
     output.WriteLine("      --output <file>        Only for sync: write the compiled pack to a file and leave the game alone.");
@@ -28,7 +29,7 @@ static int Help(TextWriter output, int exitCode)
     output.WriteLine("      --yes                  Do not ask.");
     output.WriteLine("      --json                 For programs: print JSON instead of text.");
     output.WriteLine();
-    output.WriteLine("status takes only --stations, --game, --openrage and --json.");
+    output.WriteLine("status takes only --stations, --game, --edition, --openrage and --json.");
     output.WriteLine("Exit code: 0 done (status: nothing to do), 1 not done, 2 wrong usage.");
     return exitCode;
 }
@@ -39,10 +40,11 @@ static Dictionary<string, string>? ReadOptions(string[] options)
     for (int i = 0; i < options.Length; i++)
     {
         string name = options[i], value = "";
-        if (name is "--stations" or "--game" or "--output" or "--openrage")
+        if (name is "--stations" or "--game" or "--edition" or "--output" or "--openrage")
         {
             if (++i == options.Length) return null;
             value = options[i];
+            if (name == "--edition" && GameEdition.Find(value) == null) return null;
         }
         else if (name is not ("--dry-run" or "--yes" or "--json" or "--replace-copy")) return null;
         if (!result.TryAdd(name, value)) return null;
@@ -50,12 +52,15 @@ static Dictionary<string, string>? ReadOptions(string[] options)
     return result;
 }
 
+static GameEdition? Edition(Dictionary<string, string> options) => options.TryGetValue("--edition", out string? id) ? GameEdition.Find(id) : null;
+
 static int Status(Dictionary<string, string> options)
 {
     var command = new StatusCommand(Console.Out)
     {
         StationsFolder = options.GetValueOrDefault("--stations") ?? SyncCommand.DefaultStationsFolder,
         GameFolder = options.GetValueOrDefault("--game"),
+        Edition = Edition(options),
         OpenRageFile = options.GetValueOrDefault("--openrage")
     };
     if (!options.ContainsKey("--json")) return Guard(command.Run);
@@ -87,6 +92,7 @@ static int Execute(Dictionary<string, string> options, Func<SyncCommand, bool> r
     {
         StationsFolder = options.GetValueOrDefault("--stations") ?? SyncCommand.DefaultStationsFolder,
         GameFolder = options.GetValueOrDefault("--game"),
+        Edition = Edition(options),
         OpenRageFile = options.GetValueOrDefault("--openrage"),
         OutputFile = options.GetValueOrDefault("--output"),
         DryRun = options.ContainsKey("--dry-run"),

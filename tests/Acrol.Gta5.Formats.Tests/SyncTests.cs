@@ -315,6 +315,31 @@ public sealed class SyncTests : IDisposable
         Assert.True(Sync(game));
     }
 
+    /// <summary>Both editions can have stations at the same time, from the same folder, without knowing of each other.</summary>
+    [Fact]
+    public void Both_editions_get_the_same_stations()
+    {
+        FakeGame enhanced = WriteGame(), legacy = new(Path.Combine(_root, "legacy"), GameEdition.Legacy);
+        SyncCommand For(FakeGame game) => new(_log, _ => true) { StationsFolder = Stations, GameFolder = game.Folder, Tool = game };
+        StatusReport Report(FakeGame game) => new StatusCommand(TextWriter.Null) { StationsFolder = Stations, GameFolder = game.Folder }.Report();
+        string legacyPack = Path.Combine(legacy.Folder, "mods", "update", "x64", "dlcpacks", "acrol", "dlc.rpf");
+        WritePack("one");
+        Assert.True(For(enhanced).Run());
+        Assert.False(File.Exists(legacyPack));
+        Assert.Equal(("GTA V Legacy", false, StationState.New), (Report(legacy).GameName, Report(legacy).Installed, Report(legacy).Stations.Single().State));
+
+        Assert.True(For(legacy).Run());
+        Assert.Equal(File.ReadAllBytes(Installed), File.ReadAllBytes(legacyPack));
+        Assert.Equal(enhanced.ReadCopy(FakeGame.Hud), legacy.ReadCopy(FakeGame.Hud));
+        Assert.Equal("original", File.ReadAllText(legacy.Original));
+
+        Assert.True(For(legacy).Uninstall());
+        Assert.False(File.Exists(legacyPack));
+        Assert.Equal(FakeGame.Movie(), legacy.ReadCopy(FakeGame.Hud).Take(FakeGame.Movie().Length));
+        Assert.Equal(StationState.Current, Report(enhanced).Stations.Single().State);
+        Assert.False(Report(enhanced).NeedsSync);
+    }
+
     [Fact]
     public void Without_openrage_nothing_is_installed()
     {
@@ -422,9 +447,9 @@ public sealed class SyncTests : IDisposable
         FakeGame game = WriteReadyGame();
         WritePack("one");
         Assert.True(Sync(game));
-        SyncState state = SyncState.Load(Stations);
+        SyncState state = SyncState.Load(Stations, GameEdition.Enhanced);
         state.Installed = null;
-        state.Save(Stations);
+        state.Save(Stations, GameEdition.Enhanced);
         Assert.Contains("1. Station one: in the game; not known", Status(false));
     }
 

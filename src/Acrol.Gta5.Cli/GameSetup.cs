@@ -24,7 +24,7 @@ internal sealed class GameSetup(GameInstall game, Func<IArchiveTool> tool)
 
     private byte[]? _hud, _list, _newHud, _newList;
 
-    /// <summary>Whether the copy does not exist yet. Making it takes about 3 GB.</summary>
+    /// <summary>Whether the copy does not exist yet. Making it takes 2 to 3 GB.</summary>
     public bool NeedsCopy => ReplaceCopy || !File.Exists(game.UpdateCopy);
 
     /// <summary>Treat the copy as if it did not exist. Apply deletes it and has a new one made.</summary>
