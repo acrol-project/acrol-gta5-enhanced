@@ -563,10 +563,11 @@ public sealed class SyncTests : IDisposable
         {
             StationsFolder = Stations, GameFolder = Game, Tool = game,
             Progress = (done, total, _) => progress.Add((done, total)),
-            Ask = (_, changes, warnings) =>
+            Ask = question =>
             {
-                asked = changes;
-                Assert.Equal(2, warnings.Count);
+                json.Write(question);
+                asked = question.Changes;
+                Assert.Equal(2, question.Warnings.Count);
                 return answer;
             }
         }.Run();
@@ -576,6 +577,8 @@ public sealed class SyncTests : IDisposable
         progress.Clear();
         Assert.True(Run(true));
         Assert.Equal([(0, 4), (1, 4), (2, 4), (3, 4), (4, 4)], progress);
-        Assert.All(Messages(output), m => Assert.Equal("log", m.GetProperty("type").GetString()));
+        Assert.All(Messages(output), m => Assert.Contains(m.GetProperty("type").GetString(), new[] { "log", "question" }));
+        JsonElement sent = Messages(output).First(m => m.GetProperty("type").GetString() == "question");
+        Assert.Equal(("install", 2, 2, JsonValueKind.Null), (sent.GetProperty("question").GetString(), sent.GetProperty("changes").GetArrayLength(), sent.GetProperty("warnings").GetArrayLength(), sent.GetProperty("permission").ValueKind));
     }
 }

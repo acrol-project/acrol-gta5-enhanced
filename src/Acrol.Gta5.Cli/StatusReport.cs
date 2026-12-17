@@ -45,6 +45,13 @@ internal sealed record SetupProblem(string Code, string Message, string? SyncOpt
 /// <summary>Something sync is about to do to the game.</summary>
 internal sealed record PlannedChange(string Path, string Text);
 
+/// <param name="Name">"install" or "remove".</param>
+/// <param name="Permission">Null, or the arguments to start this program with as administrator before saying yes.</param>
+internal sealed record Question([property: JsonPropertyName("question")] string Name, IReadOnlyList<PlannedChange> Changes, IReadOnlyList<string> Warnings, IReadOnlyList<string>? Permission)
+{
+    public string Type => "question";
+}
+
 /// <summary>Writes one JSON object per line, for programs. Text meant for people goes out as "log" lines.</summary>
 internal sealed class JsonOutput(TextWriter output)
 {

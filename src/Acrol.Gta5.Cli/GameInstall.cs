@@ -14,8 +14,9 @@ public sealed class GameInstall
 
     public string Folder { get; }
     public GameEdition Edition { get; }
-    public string PackFile => Path.Combine(Folder, "mods", "update", "x64", "dlcpacks", "acrol", "dlc.rpf");
-    public string UpdateCopy => Path.Combine(Folder, "mods", "update", "update.rpf");
+    public string ModsFolder => Path.Combine(Folder, "mods");
+    public string PackFile => Path.Combine(ModsFolder, "update", "x64", "dlcpacks", "acrol", "dlc.rpf");
+    public string UpdateCopy => Path.Combine(ModsFolder, "update", "update.rpf");
     private FileInfo UpdateOriginal => new(Path.Combine(Folder, "update", "update.rpf"));
 
     /// <param name="folder">The game folder, or null to look for the game.</param>

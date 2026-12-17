@@ -29,8 +29,11 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
     /// <summary>If the copy of update.rpf is older than the game, delete it and make a new one.</summary>
     public bool ReplaceCopy { get; init; }
 
-    /// <summary>For programs: asks instead of confirm, with the changes and the warnings. The first text names the question.</summary>
-    internal Func<string, IReadOnlyList<PlannedChange>, IReadOnlyList<string>, bool>? Ask { get; init; }
+    /// <summary>For programs: asks instead of confirm. Whoever answers yes has seen to the permission, if the question names one.</summary>
+    internal Func<Question, bool>? Ask { get; init; }
+
+    /// <summary>Runs this program with these arguments as administrator. For tests it can be something else.</summary>
+    internal Action<IReadOnlyList<string>> AskWindows { get; init; } = ModsPermission.AskWindows;
 
     /// <summary>For programs: steps done, steps in all, and what comes next.</summary>
     internal Action<int, int, string>? Progress { get; init; }
@@ -106,7 +109,7 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
             Progress?.Invoke(done++, steps, "Putting the stations together");
             Build(writer, temporary);
             output.WriteLine(StatusCommand.Warning);
-            if (!(Ask?.Invoke("install", changes, [.. missing, .. warnings]) ?? confirm("Install?")))
+            if (!MayChange(game, "install", "Install?", changes, [.. missing, .. warnings]))
             {
                 output.WriteLine("Nothing was installed.");
                 return false;
@@ -154,7 +157,7 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
             output.WriteLine("Dry run: nothing was removed.");
             return true;
         }
-        if (!(Ask?.Invoke("remove", changes, []) ?? confirm("Remove?")))
+        if (!MayChange(game, "remove", "Remove?", changes, []))
         {
             output.WriteLine("Nothing was removed.");
             return false;
@@ -165,6 +168,18 @@ public sealed class SyncCommand(TextWriter output, Func<string, bool> confirm)
         output.WriteLine("Removed. Your station files were not touched.");
         if (outdated) output.WriteLine(@"mods\update\update.rpf is older than the game. If you use no other mods, delete it.");
         else if (!setup.NeedsCopy) output.WriteLine(@"mods\update\update.rpf was kept, as other mods may use it. If you have none, you can delete it.");
+        return true;
+    }
+
+    /// <summary>Asks the player, and then Windows if the game's folder is protected.</summary>
+    private bool MayChange(GameInstall game, string question, string text, IReadOnlyList<PlannedChange> changes, IReadOnlyList<string> warnings)
+    {
+        IReadOnlyList<string>? permission = ModsPermission.IsMissing(game) ? ModsPermission.Request(game) : null;
+        if (permission != null) output.WriteLine("The game's folder is protected, so Windows will ask for your permission. This happens once for each game, and only lets your account write in the mods folder.");
+        if (!(Ask?.Invoke(new Question(question, changes, warnings, permission)) ?? confirm(text))) return false;
+        if (permission == null) return true;
+        if (Ask == null) AskWindows(permission);
+        if (ModsPermission.IsMissing(game)) throw new SyncException($"Windows does not let your account write in \"{game.ModsFolder}\". Nothing was changed.", "access-denied");
         return true;
     }
 

@@ -56,7 +56,7 @@ winget install Gyan.FFmpeg
 ## 5. Put it in the game
 
 1. Close the game.
-2. Press **Update game**. ACROL shows every file it is going to write. Nothing is written until you confirm.
+2. Press **Update game**. ACROL shows every file it is going to write. Nothing is written until you confirm. If Windows protects the game folder, as it does when the Rockstar Games Launcher installed the game, Windows then asks for your permission, once for each game. It lets your account change the `mods` folder and nothing else in the game.
 3. Start **Story Mode**, get into a car and open the radio wheel. Your station comes after the game's own.
 
 The first time takes longer, because a 3 GB file is copied.
@@ -83,13 +83,14 @@ Look at **Setup** first, then at the log on the **Settings** page.
 | The icon is a plain ring or a shapeless blot | The station has no usable wheel icon. Its maker can change it in the station maker. |
 | "OpenRAGE could not do ..." | Finish step 3 for this game. |
 | Windows does not let ACROL start | Repeat the **Unblock** step on the zip and unzip it again. If Smart App Control (Windows 11) blocks it, there is no exception for a single program; we do not recommend turning it off only for ACROL. |
-| Access denied | Your account may not write to the game folder. Close ACROL, right-click `ACROL.exe` and choose **Run as administrator**. |
+| Windows does not let ACROL write | Press **Update game** again and allow it when Windows asks. ACROL itself never needs **Run as administrator**. |
+| Files cannot be dropped on ACROL | It runs as administrator, and Windows does not allow it then. Start it normally. |
 | The game does not start | Take ACROL out, as below. If that is not enough, rename the `mods` folder: the game then runs on its original files. |
 
 ## Take everything out again
 
 1. Close the game. In ACROL, open **Settings** and press **Take out**. This removes the stations from the game and keeps your `.radiopack` files.
-2. If you use no other mods, delete the `mods` folder to get 3 GB back.
+2. If you use no other mods, delete the `mods` folder to get 3 GB back. The permission to change it goes with it.
 3. **Before going online**, also remove `xinput1_4.dll` and `OpenRPF.asi` from the game folder, along with any other mods, and turn BattlEye back on.
 
 To remove ACROL itself, delete its folder. Your stations are in `Documents\ACROL`, and the app's settings in `%APPDATA%\ACROL`.

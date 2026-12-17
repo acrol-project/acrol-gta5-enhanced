@@ -7,6 +7,7 @@ return args switch
     ["uninstall", .. var options] when ReadOptions(options) is { } o && !o.ContainsKey("--output") && !o.ContainsKey("--replace-copy") => Execute(o, c => c.Uninstall()),
     ["status", .. var options] when ReadOptions(options) is { } o && o.Keys.All(k => k is "--stations" or "--game" or "--edition" or "--openrage" or "--json") => Status(o),
     ["games"] or ["games", "--json"] => Games(args.Length > 1),
+    [ModsPermission.Command, "--game", var game, "--edition", var edition, "--user", var user] when GameEdition.Find(edition) is { } e => Permit(game, e, user),
     [] or ["--help"] or ["-h"] => Help(Console.Out, 0),
     _ => Help(Console.Error, 2)
 };
@@ -56,6 +57,14 @@ static Dictionary<string, string>? ReadOptions(string[] options)
 
 static GameEdition? Edition(Dictionary<string, string> options) => options.TryGetValue("--edition", out string? id) ? GameEdition.Find(id) : null;
 
+// Started as administrator by sync and uninstall, or by the program that runs them. See ModsPermission.
+static int Permit(string folder, GameEdition edition, string user) => Guard(() =>
+{
+    if (!OperatingSystem.IsWindows()) return false;
+    ModsPermission.Give(GameInstall.Find(folder, edition), user);
+    return true;
+});
+
 static int Games(bool json)
 {
     if (json) new JsonOutput(Console.Out).Write(new GamesReport());
@@ -91,9 +100,9 @@ static int Execute(Dictionary<string, string> options, Func<SyncCommand, bool> r
     }
 
     JsonOutput? json = options.ContainsKey("--json") ? new JsonOutput(Console.Out) : null;
-    bool Ask(string question, IReadOnlyList<PlannedChange> changes, IReadOnlyList<string> warnings)
+    bool Ask(Question question)
     {
-        json!.Write(new { type = "question", question, changes, warnings });
+        json!.Write(question);
         return options.ContainsKey("--yes") || Console.ReadLine()?.Trim() == "yes";
     }
 
