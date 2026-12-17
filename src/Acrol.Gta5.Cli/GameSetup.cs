@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Acrol.Backends;
 using Acrol.Gta5.Formats;
 
 namespace Acrol.Gta5.Cli;
@@ -42,7 +43,7 @@ internal sealed class GameSetup(GameInstall game, Func<IArchiveTool> tool)
         }
         catch (InvalidDataException e)
         {
-            throw new SyncException($@"The HUD in update.rpf cannot be used: {e.Message} If you changed the mods copy, delete mods\update\update.rpf and run sync again.");
+            throw new BackendException($@"The HUD in update.rpf cannot be used: {e.Message} If you changed the mods copy, delete mods\update\update.rpf and run sync again.");
         }
         string list = Encoding.Latin1.GetString(_list);      // keeps every byte as it is
         _newList = Encoding.Latin1.GetBytes(icons != null ? AddLine(list) : RemoveLine(list));
@@ -65,7 +66,7 @@ internal sealed class GameSetup(GameInstall game, Func<IArchiveTool> tool)
             List<string> icons = archive.Read(HudPath) is { } hud ? HudMovie.StationIcons(hud) : [];
             return places.All(p => icons.Contains(HudMovie.StationName(p))) ? null : @"Station icons are missing from mods\update\update.rpf. Another HUD mod may have replaced them.";
         }
-        catch (Exception e) when (e is EncryptedArchiveException or InvalidDataException or SyncException)
+        catch (Exception e) when (e is EncryptedArchiveException or InvalidDataException or BackendException)
         {
             return $@"mods\update\update.rpf cannot be checked: {e.Message}";
         }
@@ -86,7 +87,7 @@ internal sealed class GameSetup(GameInstall game, Func<IArchiveTool> tool)
             TryReplace(HudPath, _newHud!);
         }
         if (!Read(ListPath).AsSpan().SequenceEqual(_newList) || !Read(HudPath).AsSpan(0, _newHud!.Length).SequenceEqual(_newHud))
-            throw new SyncException(@"mods\update\update.rpf does not contain what was written to it. Delete that file and run sync again.");
+            throw new BackendException(@"mods\update\update.rpf does not contain what was written to it. Delete that file and run sync again.");
     }
 
     private byte[] Read(string path)
@@ -95,7 +96,7 @@ internal sealed class GameSetup(GameInstall game, Func<IArchiveTool> tool)
         try
         {
             using FileStream s = File.OpenRead(game.UpdateCopy);
-            return new Rpf7Archive(s).Read(path) ?? throw new SyncException($@"mods\update\update.rpf has no {path}. Delete that file and run sync again.");
+            return new Rpf7Archive(s).Read(path) ?? throw new BackendException($@"mods\update\update.rpf has no {path}. Delete that file and run sync again.");
         }
         catch (EncryptedArchiveException)
         {
@@ -103,7 +104,7 @@ internal sealed class GameSetup(GameInstall game, Func<IArchiveTool> tool)
         }
         catch (InvalidDataException e)
         {
-            throw new SyncException($@"mods\update\update.rpf cannot be read: {e.Message} Delete that file and run sync again.");
+            throw new BackendException($@"mods\update\update.rpf cannot be read: {e.Message} Delete that file and run sync again.");
         }
     }
 
@@ -125,7 +126,7 @@ internal sealed class GameSetup(GameInstall game, Func<IArchiveTool> tool)
     {
         if (list.Contains("dlcpacks:/acrol/", StringComparison.OrdinalIgnoreCase)) return list;
         int end = list.LastIndexOf("</Paths>", StringComparison.OrdinalIgnoreCase);
-        if (end < 0) throw new SyncException("dlclist.xml in update.rpf does not look as expected. Nothing was changed.");
+        if (end < 0) throw new BackendException("dlclist.xml in update.rpf does not look as expected. Nothing was changed.");
         int start = list.LastIndexOf('\n', end) + 1;
         if (list[start..end].Trim().Length > 0) start = end;        // everything on one line
         string newline = list.Contains("\r\n") ? "\r\n" : "\n";

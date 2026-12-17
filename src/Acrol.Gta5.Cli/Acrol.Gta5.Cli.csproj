@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Acrol.Gta5.Formats\Acrol.Gta5.Formats.csproj" />
     <ProjectReference Include="$(AcrolCoreFolder)src\Acrol.Core\Acrol.Core.csproj" />
+    <ProjectReference Include="$(AcrolCoreFolder)src\Acrol.Backends\Acrol.Backends.csproj" />
     <PackageReference Include="NVorbis" Version="0.10.5" />
   </ItemGroup>
 

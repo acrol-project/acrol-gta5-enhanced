@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using Acrol.Backends;
 
 namespace Acrol.Gta5.Cli;
 
@@ -31,7 +32,7 @@ internal sealed class OpenRage : IArchiveTool
         program ??= (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .Select(folder => Path.Combine(folder.Trim('"'), "openrage.exe")).FirstOrDefault(File.Exists);
         if (program == null || !File.Exists(program))
-            throw new SyncException((program == null ? "OpenRAGE was not found." : $"There is no OpenRAGE at \"{program}\".")
+            throw new BackendException((program == null ? "OpenRAGE was not found." : $"There is no OpenRAGE at \"{program}\".")
                 + " ACROL needs it to set up the game: get it from https://github.com/Two-Play/openrage and pass its location once with --openrage <file>.", "tool-missing");
         return new OpenRage(Path.GetFullPath(program), game);
     }
@@ -40,7 +41,7 @@ internal sealed class OpenRage : IArchiveTool
     {
         Run("extract", path, "-o", folder);
         string file = Path.Combine(folder, path[(path.LastIndexOf('/') + 1)..]);
-        return File.Exists(file) ? File.ReadAllBytes(file) : throw new SyncException($"OpenRAGE did not find {path}.");
+        return File.Exists(file) ? File.ReadAllBytes(file) : throw new BackendException($"OpenRAGE did not find {path}.");
     });
 
     public void Put(string path, byte[] content) => InFolder(folder =>
@@ -70,11 +71,11 @@ internal sealed class OpenRage : IArchiveTool
             p.WaitForExit();
             if (p.ExitCode == 0) return;
             string reason = (errors.Result + "\n" + output.Result).Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "no explanation";
-            throw new SyncException($"OpenRAGE could not do \"{arguments[0]}\": {reason}\nIf you never used OpenRAGE with this game, run this once: openrage keys --game \"{_game}\"");
+            throw new BackendException($"OpenRAGE could not do \"{arguments[0]}\": {reason}\nIf you never used OpenRAGE with this game, run this once: openrage keys --game \"{_game}\"");
         }
         catch (Win32Exception e)
         {
-            throw new SyncException($"OpenRAGE could not be started (\"{Program}\"): {e.Message}");
+            throw new BackendException($"OpenRAGE could not be started (\"{Program}\"): {e.Message}");
         }
     }
 }

@@ -95,6 +95,8 @@ You do not need a community HUD file.
 
 ## Building
 
+This repository holds only what is about GTA V. What every game needs, such as asking before changes, status and the command line, comes from `Acrol.Backends` in acrol-core.
+
 [acrol-core](https://github.com/acrol-project/acrol-core) must be in a folder next to this one, named `acrol-core`.
 
 ```

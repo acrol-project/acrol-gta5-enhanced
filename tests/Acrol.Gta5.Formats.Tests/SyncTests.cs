@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using Acrol.Backends;
 using Acrol.Core.Packs;
 using Acrol.Gta5.Cli;
 
@@ -60,9 +61,11 @@ public sealed class SyncTests : IDisposable
 
     private FakeGame WriteGame() => new(Game);
 
-    private SyncCommand Command(FakeGame? game = null, bool answer = true, bool dryRun = false) => new(_log, _ => answer)
+    private Dictionary<string, string> NoOpenRage => new() { ["--openrage"] = Path.Combine(_root, "none.exe") };
+
+    private SyncCommand Command(FakeGame? game = null, bool answer = true, bool dryRun = false) => new(new Gta5Backend { Tool = game }, _log, _ => answer)
     {
-        StationsFolder = Stations, GameFolder = Game, OutputFile = game == null ? Output : null, DryRun = dryRun, Tool = game
+        StationsFolder = Stations, GameFolder = Game, OutputFile = game == null ? Output : null, DryRun = dryRun
     };
 
     private bool Sync(FakeGame? game = null, bool answer = true, bool dryRun = false) => Command(game, answer, dryRun).Run();
@@ -234,13 +237,6 @@ public sealed class SyncTests : IDisposable
         Assert.Contains("Station aa: place 2 on", _log.ToString());
     }
 
-    [Fact]
-    public void Damaged_places_are_handed_out_again()
-    {
-        var state = new SyncState { Places = new() { ["aa"] = 3, ["bb"] = 3, ["cc"] = -1, ["gone"] = 1 } };
-        Assert.Equal(new Dictionary<string, int> { ["aa"] = 3, ["bb"] = 1, ["cc"] = 2 }, state.Assign(["cc", "bb", "aa"]));
-    }
-
     private string[] GameFiles() => Directory.GetFiles(Game, "*", SearchOption.AllDirectories).Order().ToArray();
 
     [Fact]
@@ -307,7 +303,7 @@ public sealed class SyncTests : IDisposable
         Assert.True(Sync(game));
         byte[] pack = File.ReadAllBytes(Installed);
         File.WriteAllText(game.Original, "the game was updated");
-        Assert.Contains("updated", Assert.Throws<SyncException>(() => Sync(game)).Message);
+        Assert.Contains("updated", Assert.Throws<BackendException>(() => Sync(game)).Message);
         Assert.Equal(pack, File.ReadAllBytes(Installed));
 
         File.Delete(game.Copy);
@@ -320,8 +316,8 @@ public sealed class SyncTests : IDisposable
     public void Both_editions_get_the_same_stations()
     {
         FakeGame enhanced = WriteGame(), legacy = new(Path.Combine(_root, "legacy"), GameEdition.Legacy);
-        SyncCommand For(FakeGame game) => new(_log, _ => true) { StationsFolder = Stations, GameFolder = game.Folder, Tool = game };
-        StatusReport Report(FakeGame game) => new StatusCommand(TextWriter.Null) { StationsFolder = Stations, GameFolder = game.Folder }.Report();
+        SyncCommand For(FakeGame game) => new(new Gta5Backend { Tool = game }, _log, _ => true) { StationsFolder = Stations, GameFolder = game.Folder };
+        StatusReport Report(FakeGame game) => new StatusCommand(new Gta5Backend(), TextWriter.Null) { StationsFolder = Stations, GameFolder = game.Folder }.Report();
         string legacyPack = Path.Combine(legacy.Folder, "mods", "update", "x64", "dlcpacks", "acrol", "dlc.rpf");
         WritePack("one");
         Assert.True(For(enhanced).Run());
@@ -346,8 +342,8 @@ public sealed class SyncTests : IDisposable
         WriteGame();
         WritePack("one");
         string[] before = GameFiles();
-        var command = new SyncCommand(_log, _ => true) { StationsFolder = Stations, GameFolder = Game, OpenRageFile = Path.Combine(_root, "none.exe") };
-        Assert.Contains("--openrage", Assert.Throws<SyncException>(() => command.Run()).Message);
+        var command = new SyncCommand(new Gta5Backend(), _log, _ => true) { StationsFolder = Stations, GameFolder = Game, Options = NoOpenRage };
+        Assert.Contains("--openrage", Assert.Throws<BackendException>(() => command.Run()).Message);
         Assert.Equal(before, GameFiles());
     }
 
@@ -367,7 +363,7 @@ public sealed class SyncTests : IDisposable
         Dictionary<string, DateTime> Files() => Directory.GetFiles(_root, "*", SearchOption.AllDirectories).ToDictionary(f => f, File.GetLastWriteTimeUtc);
         var text = new StringWriter();
         Dictionary<string, DateTime> before = Files();
-        bool result = new StatusCommand(text) { StationsFolder = Stations, GameFolder = Game }.Run();
+        bool result = new StatusCommand(new Gta5Backend(), text) { StationsFolder = Stations, GameFolder = Game }.Run();
         Assert.Equal(before, Files());
         Assert.True(fine == result, text.ToString());
         return text.ToString();
@@ -447,9 +443,9 @@ public sealed class SyncTests : IDisposable
         FakeGame game = WriteReadyGame();
         WritePack("one");
         Assert.True(Sync(game));
-        SyncState state = SyncState.Load(Stations, GameEdition.Enhanced);
-        state.Installed = null;
-        state.Save(Stations, GameEdition.Enhanced);
+        Gta5Record record = Gta5Record.Load(Stations, GameEdition.Enhanced);
+        record.Installed = null;
+        record.Save(Gta5Record.FileIn(Stations, GameEdition.Enhanced));
         Assert.Contains("1. Station one: in the game; not known", Status(false));
     }
 
@@ -462,7 +458,7 @@ public sealed class SyncTests : IDisposable
         Assert.Contains("<Item>dlcpacks:/acrol/</Item>", changed);
         Assert.Equal(changed, GameSetup.AddLine(changed));
         Assert.Equal(list, GameSetup.RemoveLine(changed));
-        Assert.Throws<SyncException>(() => GameSetup.AddLine("<a></a>"));
+        Assert.Throws<BackendException>(() => GameSetup.AddLine("<a></a>"));
     }
 
     [Fact]
@@ -470,15 +466,15 @@ public sealed class SyncTests : IDisposable
     {
         WritePack("good");
         string unbuilt = WritePack("source", built: false);
-        Assert.Throws<SyncException>(() => Sync());
+        Assert.Throws<BackendException>(() => Sync());
         File.Delete(unbuilt);
 
         string twin = WritePack("good", fileName: "copy of good");
-        Assert.Throws<SyncException>(() => Sync());
+        Assert.Throws<BackendException>(() => Sync());
         File.Delete(twin);
 
         WritePack("noise", audio: Encoding.ASCII.GetBytes("this is not sound"));
-        Assert.Contains("noise.radiopack", Assert.Throws<SyncException>(() => Sync()).Message);
+        Assert.Contains("noise.radiopack", Assert.Throws<BackendException>(() => Sync()).Message);
         Assert.False(File.Exists(Output));
         Assert.False(File.Exists(Output + ".partial"));
     }
@@ -501,11 +497,11 @@ public sealed class SyncTests : IDisposable
         WritePack("one");
         Assert.True(Sync(game));
         File.AppendAllText(game.Original, " updated");
-        Assert.Equal("outdated-copy", Assert.Throws<SyncException>(() => Sync(game)).Code);
+        Assert.Equal("outdated-copy", Assert.Throws<BackendException>(() => Sync(game)).Code);
         Assert.Contains("--replace-copy", Status(false));
 
         int puts = game.Puts;
-        SyncCommand Replace(bool answer) => new(_log, _ => answer) { StationsFolder = Stations, GameFolder = Game, Tool = game, ReplaceCopy = true };
+        SyncCommand Replace(bool answer) => new(new Gta5Backend { Tool = game }, _log, _ => answer) { StationsFolder = Stations, GameFolder = Game, Options = new Dictionary<string, string> { ["--replace-copy"] = "" } };
         byte[] before = File.ReadAllBytes(game.Copy);
         Assert.False(Replace(false).Run());
         Assert.Equal(before, File.ReadAllBytes(game.Copy));
@@ -529,7 +525,7 @@ public sealed class SyncTests : IDisposable
         JsonElement Report(string? game)
         {
             var output = new StringWriter();
-            new JsonOutput(output).Write(new StatusCommand(TextWriter.Null) { StationsFolder = Stations, GameFolder = game, OpenRageFile = Path.Combine(_root, "none.exe") }.Report());
+            new JsonOutput(output).Write(new StatusCommand(new Gta5Backend(), TextWriter.Null) { StationsFolder = Stations, GameFolder = game, Options = NoOpenRage }.Report());
             return Assert.Single(Messages(output));
         }
         JsonElement none = Report(Path.Combine(_root, "nowhere"));
@@ -559,9 +555,9 @@ public sealed class SyncTests : IDisposable
         var json = new JsonOutput(output);
         var progress = new List<(int Done, int Total)>();
         IReadOnlyList<PlannedChange>? asked = null;
-        bool Run(bool answer) => new SyncCommand(json.Log(), _ => throw new InvalidOperationException())
+        bool Run(bool answer) => new SyncCommand(new Gta5Backend { Tool = game }, json.Log(), _ => throw new InvalidOperationException())
         {
-            StationsFolder = Stations, GameFolder = Game, Tool = game,
+            StationsFolder = Stations, GameFolder = Game,
             Progress = (done, total, _) => progress.Add((done, total)),
             Ask = question =>
             {

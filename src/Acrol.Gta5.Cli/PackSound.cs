@@ -1,14 +1,8 @@
+using Acrol.Backends;
 using Acrol.Core.Packs;
 using NVorbis;
 
 namespace Acrol.Gta5.Cli;
-
-/// <summary>A problem the player can act on. The message is shown as it is.</summary>
-/// <param name="code">For programs: which of the known problems it is. See docs/backend-protocol.md in acrol-core.</param>
-public sealed class SyncException(string message, string code = "failed") : Exception(message)
-{
-    public string Code => code;
-}
 
 /// <summary>Reads the Ogg Vorbis files of a built pack.</summary>
 internal static class PackSound
@@ -53,10 +47,10 @@ internal static class PackSound
             using var reader = new VorbisReader(memory, closeOnDispose: false);
             return use(reader);
         }
-        catch (Exception e) when (e is not (OutOfMemoryException or SyncException))
+        catch (Exception e) when (e is not (OutOfMemoryException or BackendException))
         {
             // A damaged file can make the decoder fail in many ways. All of them mean the same to the player.
-            throw new SyncException($"{Path.GetFileName(packPath)}: \"{file}\" cannot be used: {e.Message}");
+            throw new BackendException($"{Path.GetFileName(packPath)}: \"{file}\" cannot be used: {e.Message}");
         }
     }
 }

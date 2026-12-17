@@ -1,3 +1,4 @@
+using Acrol.Backends;
 using Acrol.Core.Model;
 using Acrol.Gta5.Formats;
 
@@ -57,7 +58,7 @@ public static class StationCompiler
                 AudioItem item = items[i];
                 string file = item.File;
                 int frames = PackSound.CountFrames(packPath, file);
-                if (!AwcStreamWriter.Fits(2, frames)) throw new SyncException($"{Path.GetFileName(packPath)}: \"{file}\" is too long. The game takes about 90 minutes per file.");
+                if (!AwcStreamWriter.Fits(2, frames)) throw new BackendException($"{Path.GetFileName(packPath)}: \"{file}\" is too long. The game takes about 90 minutes per file.");
                 var stream = new RadioStream($"s{place:00}_{kind}_{i + 1:000}", PackSound.SampleRate, frames, () => Sound(item, frames));
                 if (item is Track t) stream.Cues.Add(new RadioCue(0, Math.Max(1, stream.DurationMs), Text(t.Title), Text(t.Artist)));
                 target.Streams.Add(stream);

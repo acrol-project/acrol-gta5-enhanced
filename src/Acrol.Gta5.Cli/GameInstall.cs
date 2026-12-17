@@ -1,48 +1,20 @@
-using System.Diagnostics;
 using System.Globalization;
-using Microsoft.Win32;
+using Acrol.Backends;
 
 namespace Acrol.Gta5.Cli;
 
 /// <summary>The player's game folder. ACROL writes only inside "mods": its own pack, and the copy of update.rpf.</summary>
-public sealed class GameInstall
+public sealed class GameInstall(string folder, GameEdition edition)
 {
     /// <summary>File names under which an ASI loader is commonly installed.</summary>
     private static readonly string[] Loaders = ["xinput1_4.dll", "dinput8.dll", "version.dll", "dsound.dll", "winmm.dll", "winhttp.dll"];
 
-    private GameInstall(string folder, GameEdition edition) => (Folder, Edition) = (folder, edition);
-
-    public string Folder { get; }
-    public GameEdition Edition { get; }
-    public string ModsFolder => Path.Combine(Folder, "mods");
+    public string Folder => folder;
+    public GameEdition Edition => edition;
+    public string ModsFolder => Path.Combine(Folder, Edition.ModsFolderName);
     public string PackFile => Path.Combine(ModsFolder, "update", "x64", "dlcpacks", "acrol", "dlc.rpf");
     public string UpdateCopy => Path.Combine(ModsFolder, "update", "update.rpf");
     private FileInfo UpdateOriginal => new(Path.Combine(Folder, "update", "update.rpf"));
-
-    /// <param name="folder">The game folder, or null to look for the game.</param>
-    /// <param name="edition">The wanted edition. When null, the folder decides, or else the first edition that is installed.</param>
-    public static GameInstall Find(string? folder, GameEdition? edition) => Find(folder, edition, Registered);
-
-    internal static GameInstall Find(string? folder, GameEdition? edition, Func<GameEdition, string?> registered)
-    {
-        IReadOnlyList<GameEdition> wanted = edition != null ? [edition] : GameEdition.All;
-        foreach (GameEdition e in wanted)
-            if ((folder ?? registered(e)) is { Length: > 0 } f && File.Exists(Path.Combine(f, e.Executable)))
-                return new GameInstall(Path.TrimEndingDirectorySeparator(Path.GetFullPath(f)), e);
-        throw new SyncException(folder != null
-            ? $"\"{Path.GetFullPath(folder)}\" does not contain {string.Join(" or ", wanted.Select(e => e.Executable))}."
-            : $"{edition?.Name ?? "GTA V"} was not found. Pass its folder with --game.", "game-not-found");
-    }
-
-    /// <summary>The game as the Rockstar Games Launcher installed it, or null.</summary>
-    public static GameInstall? FindInstalled(GameEdition edition)
-    {
-        try { return Find(null, edition); }
-        catch (SyncException) { return null; }
-    }
-
-    private static string? Registered(GameEdition edition) =>
-        OperatingSystem.IsWindows() ? Registry.GetValue($@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Rockstar Games\{edition.RegistryKey}", "InstallFolder", null) as string : null;
 
     public bool HasLoader => Loaders.Any(f => File.Exists(Path.Combine(Folder, f)));
 
@@ -60,7 +32,7 @@ public sealed class GameInstall
     public string UpdateVersion()
     {
         FileInfo original = UpdateOriginal;
-        if (!original.Exists) throw new SyncException($"The game has no update.rpf in \"{original.DirectoryName}\".");
+        if (!original.Exists) throw new BackendException($"The game has no update.rpf in \"{original.DirectoryName}\".");
         return string.Create(CultureInfo.InvariantCulture, $"{original.Length} bytes, {original.LastWriteTimeUtc:yyyy-MM-dd'T'HH:mm:ss'Z'}");
     }
 
@@ -76,12 +48,7 @@ public sealed class GameInstall
     {
         long needed = UpdateOriginal.Length + 500_000_000, replaced = File.Exists(UpdateCopy) ? new FileInfo(UpdateCopy).Length : 0;
         if (new DriveInfo(Path.GetPathRoot(Folder)!).AvailableFreeSpace + replaced < needed)
-            throw new SyncException($"The game's drive needs {needed / 1e9:0.0} GB of free space for the copy of update.rpf.", "disk-full");
-    }
-
-    public void CheckNotRunning()
-    {
-        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Edition.Executable)).Length > 0) throw new SyncException("The game is running. Close it and try again.", "game-running");
+            throw new BackendException($"The game's drive needs {needed / 1e9:0.0} GB of free space for the copy of update.rpf.", "disk-full");
     }
 
     public void InstallPack(string builtPack)

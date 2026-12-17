@@ -1,3 +1,6 @@
+using Acrol.Backends;
+using Microsoft.Win32;
+
 namespace Acrol.Gta5.Cli;
 
 /// <summary>A program that makes the game read its "mods" folder.</summary>
@@ -7,7 +10,7 @@ public sealed record ModsLoader(string Name, string File, string Page);
 /// What differs between the two editions of GTA V for us. The stations themselves do not: both editions read the same
 /// radio data, sound format and HUD.
 /// </summary>
-public sealed class GameEdition
+public sealed class GameEdition : Game
 {
     private static readonly ModsLoader RageOpenV = new("RageOpenV", "RageOpenV.asi", "https://github.com/Chiheb-Bacha/RageOpenV/releases/latest");
 
@@ -28,12 +31,6 @@ public sealed class GameEdition
 
     private GameEdition() { }
 
-    /// <summary>For --edition, and in the name of the file that remembers what was installed.</summary>
-    public required string Id { get; init; }
-
-    public required string Name { get; init; }
-    public required string Executable { get; init; }
-
     /// <summary>Where the Rockstar Games Launcher notes the folder.</summary>
     public required string RegistryKey { get; init; }
 
@@ -46,5 +43,6 @@ public sealed class GameEdition
     /// <summary>Which versions of the recommended one will do, when not all of them.</summary>
     public string? ModsLoaderVersion { get; init; }
 
-    public static GameEdition? Find(string id) => All.FirstOrDefault(e => e.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+    public override string? RegisteredFolder() =>
+        OperatingSystem.IsWindows() ? Registry.GetValue($@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Rockstar Games\{RegistryKey}", "InstallFolder", null) as string : null;
 }

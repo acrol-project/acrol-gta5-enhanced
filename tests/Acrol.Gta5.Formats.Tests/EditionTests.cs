@@ -1,3 +1,4 @@
+using Acrol.Backends;
 using Acrol.Gta5.Cli;
 
 namespace Acrol.Gta5.Formats.Tests;
@@ -12,30 +13,30 @@ public sealed class EditionTests : IDisposable
 
     private FakeGame Game(GameEdition edition) => new(Path.Combine(_root, edition.Id), edition);
 
-    private static GameInstall Find(string? folder, GameEdition? edition, params (GameEdition Edition, string Folder)[] registered) =>
-        GameInstall.Find(folder, edition, e => registered.FirstOrDefault(r => r.Edition == e).Folder);
+    private static FoundGame Find(string? folder, GameEdition? edition, params (GameEdition Edition, string Folder)[] registered) =>
+        FoundGame.Find(GameEdition.All, "GTA V", folder, edition, e => registered.FirstOrDefault(r => r.Edition == e).Folder);
 
     [Fact]
     public void The_folder_decides_the_edition()
     {
         FakeGame legacy = Game(GameEdition.Legacy), enhanced = Game(GameEdition.Enhanced);
-        Assert.Same(GameEdition.Legacy, Find(legacy.Folder, null).Edition);
-        Assert.Same(GameEdition.Enhanced, Find(enhanced.Folder + Path.DirectorySeparatorChar, null).Edition);
-        Assert.Equal("game-not-found", Assert.Throws<SyncException>(() => Find(enhanced.Folder, GameEdition.Legacy)).Code);
-        Assert.Contains("GTA5.exe", Assert.Throws<SyncException>(() => Find(Stations, null)).Message);
+        Assert.Same(GameEdition.Legacy, Find(legacy.Folder, null).Game);
+        Assert.Same(GameEdition.Enhanced, Find(enhanced.Folder + Path.DirectorySeparatorChar, null).Game);
+        Assert.Equal("game-not-found", Assert.Throws<BackendException>(() => Find(enhanced.Folder, GameEdition.Legacy)).Code);
+        Assert.Contains("GTA5.exe", Assert.Throws<BackendException>(() => Find(Stations, null)).Message);
     }
 
     [Fact]
     public void Without_a_folder_the_installed_edition_is_taken()
     {
         (GameEdition, string) legacy = (GameEdition.Legacy, Game(GameEdition.Legacy).Folder), enhanced = (GameEdition.Enhanced, Game(GameEdition.Enhanced).Folder);
-        Assert.Same(GameEdition.Enhanced, Find(null, null, legacy, enhanced).Edition);
-        Assert.Same(GameEdition.Legacy, Find(null, GameEdition.Legacy, legacy, enhanced).Edition);
-        Assert.Same(GameEdition.Legacy, Find(null, null, legacy).Edition);
+        Assert.Same(GameEdition.Enhanced, Find(null, null, legacy, enhanced).Game);
+        Assert.Same(GameEdition.Legacy, Find(null, GameEdition.Legacy, legacy, enhanced).Game);
+        Assert.Same(GameEdition.Legacy, Find(null, null, legacy).Game);
         // The launcher may still name a folder the game is gone from.
-        Assert.Same(GameEdition.Legacy, Find(null, null, legacy, (GameEdition.Enhanced, Path.Combine(_root, "gone"))).Edition);
-        Assert.Contains("GTA V Legacy", Assert.Throws<SyncException>(() => Find(null, GameEdition.Legacy, enhanced)).Message);
-        Assert.Throws<SyncException>(() => Find(null, null));
+        Assert.Same(GameEdition.Legacy, Find(null, null, legacy, (GameEdition.Enhanced, Path.Combine(_root, "gone"))).Game);
+        Assert.Contains("GTA V Legacy", Assert.Throws<BackendException>(() => Find(null, GameEdition.Legacy, enhanced)).Message);
+        Assert.Throws<BackendException>(() => Find(null, null));
     }
 
     [Theory]
@@ -45,9 +46,9 @@ public sealed class EditionTests : IDisposable
     [InlineData("enhanced", "xinput1_4.dll", "RageOpenV.asi")]
     public void Each_edition_names_what_it_needs(string id, string loader, string mods)
     {
-        GameEdition edition = GameEdition.Find(id)!;
+        GameEdition edition = GameEdition.All.Single(e => e.Id == id);
         FakeGame game = Game(edition);
-        SetupCheck[] Checks() => [.. new StatusCommand(TextWriter.Null) { StationsFolder = Stations, GameFolder = game.Folder }.Report().Checks.Where(c => c.Code is "asi-loader" or "openrpf")];
+        SetupCheck[] Checks() => [.. new StatusCommand(new Gta5Backend(), TextWriter.Null) { StationsFolder = Stations, GameFolder = game.Folder }.Report().Checks.Where(c => c.Code is "asi-loader" or "openrpf")];
         Assert.All(Checks(), c => Assert.False(c.Ok));
         Assert.Contains(loader, Checks()[0].Message);
         Assert.Contains(edition.ModsLoaders[0].File, Checks()[1].Message);
@@ -65,23 +66,30 @@ public sealed class EditionTests : IDisposable
     {
         File.WriteAllText(Path.Combine(Stations, "bad.radiopack"), "damaged");
         var text = new StringWriter();
-        new StatusCommand(text) { StationsFolder = Stations, GameFolder = Game(GameEdition.Find(id)!).Folder }.Run();
+        new StatusCommand(new Gta5Backend(), text) { StationsFolder = Stations, GameFolder = Game(GameEdition.All.Single(e => e.Id == id)).Folder }.Run();
         Assert.EndsWith("run: " + command, text.ToString().TrimEnd());
     }
 
     [Fact]
     public void OpenRAGE_is_pointed_to_once_for_both_editions()
     {
-        new SyncState { OpenRage = "there", Places = { ["one"] = 3 } }.Save(Stations, GameEdition.Enhanced);
-        SyncState legacy = SyncState.Load(Stations, GameEdition.Legacy);
+        new Gta5Record { OpenRage = "there", Places = { ["one"] = 3 } }.Save(Gta5Record.FileIn(Stations, GameEdition.Enhanced));
+        Gta5Record legacy = Gta5Record.Load(Stations, GameEdition.Legacy);
         Assert.Equal("there", legacy.OpenRage);
         Assert.Empty(legacy.Places);
 
-        File.WriteAllText(Path.Combine(Stations, SyncState.FileName(GameEdition.Enhanced)), "damaged");
-        Assert.Null(SyncState.Load(Stations, GameEdition.Legacy).OpenRage);
-        Assert.Throws<SyncException>(() => SyncState.Load(Stations, GameEdition.Enhanced));
+        File.WriteAllText(Gta5Record.FileIn(Stations, GameEdition.Enhanced), "damaged");
+        Assert.Null(Gta5Record.Load(Stations, GameEdition.Legacy).OpenRage);
+        Assert.Throws<BackendException>(() => Gta5Record.Load(Stations, GameEdition.Enhanced));
     }
 
     [Fact]
-    public void The_record_of_earlier_versions_is_still_found() => Assert.Equal("gta5-enhanced.json", SyncState.FileName(GameEdition.Enhanced));
+    public void The_record_of_earlier_versions_is_still_read()
+    {
+        File.WriteAllText(Path.Combine(Stations, "gta5-enhanced.json"), """
+            { "openRage": "there", "gameUpdate": "1 bytes", "places": { "one": 3 }, "installed": { "one": { "place": 3, "name": "One", "contentHash": "x" } } }
+            """);
+        Gta5Record record = Gta5Record.Load(Stations, GameEdition.Enhanced);
+        Assert.Equal(("there", "1 bytes", 3, new InstalledStation(3, "One", "x")), (record.OpenRage, record.GameUpdate, record.Places["one"], record.Installed!["one"]));
+    }
 }
