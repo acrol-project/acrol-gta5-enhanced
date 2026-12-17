@@ -113,7 +113,7 @@ public sealed class StatusCommand(TextWriter output)
 
         checks.Add(new("openrage", "OpenRAGE", openRage != null, !File.Exists(game.UpdateCopy) || problems.Any(p => p.Code == "outdated-copy"),
             openRage ?? "OpenRAGE makes the copy of the game file that ACROL adds your stations to. Download it, start openrage-gui.exe once so that it finds your game, then choose openrage.exe here.",
-            new SetupOption("--openrage", "Choose openrage.exe", "openrage.exe"), [new("Download page", "https://github.com/Two-Play/openrage/releases/latest")]));
+            new SetupOption("--openrage", "Choose openrage.exe", "openrage.exe", Shared: true), [new("Download page", "https://github.com/Two-Play/openrage/releases/latest")]));
         checks.Add(new("asi-loader", "ASI loader", game.HasLoader, false,
             game.HasLoader ? "Found in the game folder." : $"Download Script Hook V and copy only {edition.AsiLoader} from it to the game folder.",
             null, [new("Download page", "http://www.dev-c.com/gtav/scripthookv/")]));

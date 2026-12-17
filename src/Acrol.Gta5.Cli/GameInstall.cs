@@ -33,6 +33,13 @@ public sealed class GameInstall
             : $"{edition?.Name ?? "GTA V"} was not found. Pass its folder with --game.", "game-not-found");
     }
 
+    /// <summary>The game as the Rockstar Games Launcher installed it, or null.</summary>
+    public static GameInstall? FindInstalled(GameEdition edition)
+    {
+        try { return Find(null, edition); }
+        catch (SyncException) { return null; }
+    }
+
     private static string? Registered(GameEdition edition) =>
         OperatingSystem.IsWindows() ? Registry.GetValue($@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Rockstar Games\{edition.RegistryKey}", "InstallFolder", null) as string : null;
 

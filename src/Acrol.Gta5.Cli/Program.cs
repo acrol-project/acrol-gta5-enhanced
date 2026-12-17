@@ -6,6 +6,7 @@ return args switch
     ["sync", .. var options] when ReadOptions(options) is { } o => Execute(o, c => c.Run()),
     ["uninstall", .. var options] when ReadOptions(options) is { } o && !o.ContainsKey("--output") && !o.ContainsKey("--replace-copy") => Execute(o, c => c.Uninstall()),
     ["status", .. var options] when ReadOptions(options) is { } o && o.Keys.All(k => k is "--stations" or "--game" or "--edition" or "--openrage" or "--json") => Status(o),
+    ["games"] or ["games", "--json"] => Games(args.Length > 1),
     [] or ["--help"] or ["-h"] => Help(Console.Out, 0),
     _ => Help(Console.Error, 2)
 };
@@ -18,6 +19,7 @@ static int Help(TextWriter output, int exitCode)
     output.WriteLine("  acrol gta5 sync            Compile your stations and install them in the game, after asking.");
     output.WriteLine("  acrol gta5 status          Show which stations are in the game and what needs doing. Changes nothing.");
     output.WriteLine("  acrol gta5 uninstall       Take ACROL out of the game, after asking. Your station files stay.");
+    output.WriteLine("  acrol gta5 games           Show which editions of the game are on this computer.");
     output.WriteLine();
     output.WriteLine("      --stations <folder>    Where your .radiopack files are. Default: Documents\\ACROL\\stations.");
     output.WriteLine("      --game <folder>        The game folder. Default: found through the Rockstar Games Launcher.");
@@ -53,6 +55,13 @@ static Dictionary<string, string>? ReadOptions(string[] options)
 }
 
 static GameEdition? Edition(Dictionary<string, string> options) => options.TryGetValue("--edition", out string? id) ? GameEdition.Find(id) : null;
+
+static int Games(bool json)
+{
+    if (json) new JsonOutput(Console.Out).Write(new GamesReport());
+    else foreach (GameInfo g in new GamesReport().Games) Console.WriteLine($"{g.Id,-10}{g.Name,-16}{g.Folder ?? "not found"}");
+    return 0;
+}
 
 static int Status(Dictionary<string, string> options)
 {

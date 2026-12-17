@@ -3,6 +3,16 @@ using System.Text.Json.Serialization;
 
 namespace Acrol.Gta5.Cli;
 
+/// <summary>What "games --json" prints.</summary>
+internal sealed record GamesReport
+{
+    public int Protocol => 1;
+    public IReadOnlyList<GameInfo> Games { get; } = [.. GameEdition.All.Select(e => new GameInfo(e.Id, e.Name, GameInstall.FindInstalled(e)?.Folder))];
+}
+
+/// <param name="Folder">Null when the game was not found.</param>
+internal sealed record GameInfo(string Id, string Name, string? Folder);
+
 /// <summary>What "status --json" prints. Every game backend prints the same: see docs/backend-protocol.md in acrol-core.</summary>
 internal sealed record StatusReport(
     string GameName, string Warning, string? GameFolder, string StationsFolder, bool Installed, bool NeedsSync,
@@ -24,7 +34,8 @@ internal sealed record SetupCheck(string Code, string Title, bool? Ok, bool Bloc
 
 /// <summary>Something the player can point to. The app passes it as this option from then on.</summary>
 /// <param name="File">The name of the file to choose, or null for a folder.</param>
-internal sealed record SetupOption(string Option, string Label, string? File);
+/// <param name="Shared">Whether the choice holds for every edition.</param>
+internal sealed record SetupOption(string Option, string Label, string? File, bool Shared = false);
 
 internal sealed record SetupLink(string Text, string Url);
 
