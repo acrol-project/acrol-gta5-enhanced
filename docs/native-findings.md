@@ -171,6 +171,9 @@ First station made with `acrol build` and `acrol gta5 sync` (three songs, one DJ
 
 ## Log
 
+- RageOpenV 1.0 works on Enhanced 1.0.1158.16 in place of OpenRPF, with `xinput1_4.dll` from Script Hook V as ASI loader: stations on the wheel with their icons, sound plays (18 December 2026). OpenRAGE 0.9.0 fetched it with **Download and install**.
+- The same button on Legacy 1.0.3889.0, with neither file in the game folder, installs Ultimate ASI Loader 10.1.2 as `dinput8.dll` and RageOpenV 1.0. That works.
+- On Enhanced without a loader, the button also installs that `dinput8.dll`. The game then crashes about 20 seconds into loading, twice out of two starts. `GTA5_Enhanced.exe` itself does not ask Windows for `dinput8.dll` (its import table names `XINPUT1_4.dll`, `VERSION.dll` and `WINMM.dll`, among others), but the crash dumps list the file as loaded late, after the Social Club library. `RageOpenV.asi` is not among the loaded modules at the crash, which is a call to address 0. We did not try the same loader under the name `xinput1_4.dll`.
 - OpenRPF 0.3 ships `OpenRPF.asi` only, with no ASI loader, although its download page still describes a bundled one. With that file alone in the game folder the game boots normally and the plugin is never loaded.
 - With `xinput1_4.dll` added as ASI loader, the game process lists `OpenRPF.asi` among its modules on build 1.0.1158.16, and Story Mode loads a save normally.
 - OpenRPF writes its log to `%APPDATA%\Los Santos Multiplayer\OpenRPF.log`. On build 1.0.1158.16 it reports init stages 0 to 7 and "init success", with no pattern errors.

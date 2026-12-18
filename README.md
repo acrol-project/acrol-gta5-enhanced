@@ -78,8 +78,8 @@ You install these yourself. ACROL does not bundle them. The [install guide](docs
 
 - GTA V Enhanced or Legacy, on PC.
 - The .NET 10 runtime, only if you build ACROL yourself. The download includes it.
-- An ASI loader, and OpenRPF 0.2 or newer (Enhanced) or RageOpenV (Legacy). Together they make the game load archives from the `mods` folder.
 - [OpenRAGE](https://github.com/Two-Play/openrage), which `sync` uses to copy the game's `update.rpf`. Start its program once first, so that it sets itself up for your game.
+- An ASI loader and RageOpenV. Together they make the game load archives from the `mods` folder. OpenRAGE can fetch RageOpenV for both editions, and the loader for Legacy. OpenRPF 0.2 or newer (Enhanced) works too.
 - About 4 GB of free space on the game's drive.
 
 You do not need a community HUD file.

@@ -16,15 +16,21 @@ public sealed class GameInstall(string folder, GameEdition edition)
     public string UpdateCopy => Path.Combine(ModsFolder, "update", "update.rpf");
     private FileInfo UpdateOriginal => new(Path.Combine(Folder, "update", "update.rpf"));
 
-    public bool HasLoader => Loaders.Any(f => File.Exists(Path.Combine(Folder, f)));
+    public bool HasLoader => Loaders.Except(Edition.UnfitLoaders).Any(InFolder);
+
+    /// <summary>An ASI loader for the other edition, when it is the only one there.</summary>
+    public string? UnfitLoader => HasLoader ? null : Edition.UnfitLoaders.FirstOrDefault(InFolder);
+
+    private bool InFolder(string file) => File.Exists(Path.Combine(Folder, file));
 
     /// <summary>What makes the game read the "mods" folder, or null when there is nothing of the kind.</summary>
-    internal ModsLoader? ModsLoader => Edition.ModsLoaders.FirstOrDefault(l => File.Exists(Path.Combine(Folder, l.File)));
+    internal ModsLoader? ModsLoader => Edition.ModsLoaders.FirstOrDefault(l => InFolder(l.File));
 
     /// <summary>What would keep the stations from showing up in the game. Looks only, changes nothing.</summary>
     public IEnumerable<string> Missing()
     {
-        if (!HasLoader) yield return $"No ASI loader was found in the game folder. {Edition.ModsLoaders[0].Name} needs one.";
+        if (UnfitLoader is { } unfit) yield return $"{unfit} in the game folder is an ASI loader for the other edition. {Edition.Name} crashes with it while loading, and needs {Edition.AsiLoader}.";
+        else if (!HasLoader) yield return $"No ASI loader was found in the game folder. {Edition.ModsLoaders[0].Name} needs one.";
         if (ModsLoader == null) yield return $"{Edition.ModsLoaders[0].File} is not in the game folder. Without it the game ignores the mods folder.";
     }
 

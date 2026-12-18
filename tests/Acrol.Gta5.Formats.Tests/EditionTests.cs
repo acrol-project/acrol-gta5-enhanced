@@ -59,6 +59,61 @@ public sealed class EditionTests : IDisposable
         Assert.Equal(Path.GetFileNameWithoutExtension(mods), Path.GetFileNameWithoutExtension(Checks()[1].Title));
     }
 
+    [Fact]
+    public void Both_editions_are_pointed_to_RageOpenV_and_to_the_button_in_OpenRAGE()
+    {
+        foreach (GameEdition edition in GameEdition.All)
+        {
+            SetupCheck mods = Checks(Game(edition)).Single(c => c.Code == "openrpf");
+            Assert.Equal("RageOpenV", mods.Title);
+            Assert.Contains("Download and install", mods.Message);
+            Assert.Contains(mods.Links, l => l.Url.StartsWith("https://openrage.dev/", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void Only_OpenRPF_asks_for_a_version()
+    {
+        FakeGame game = Game(GameEdition.Enhanced);
+        File.WriteAllText(Path.Combine(game.Folder, "OpenRPF.asi"), "");
+        Assert.Contains("0.2 or newer", Checks(game).Single(c => c.Code == "openrpf").Message);
+        File.WriteAllText(Path.Combine(game.Folder, "RageOpenV.asi"), "");
+        Assert.Equal("Found in the game folder.", Checks(game).Single(c => c.Code == "openrpf").Message);
+    }
+
+    [Fact]
+    public void The_loader_that_OpenRAGE_fetches_is_advised_for_Legacy_only()
+    {
+        SetupCheck legacy = Checks(Game(GameEdition.Legacy)).Single(c => c.Code == "asi-loader"), enhanced = Checks(Game(GameEdition.Enhanced)).Single(c => c.Code == "asi-loader");
+        Assert.Contains("Download and install", legacy.Message);
+        Assert.DoesNotContain("Download and install", enhanced.Message);
+        Assert.Contains("before OpenRAGE offers", enhanced.Message);
+    }
+
+    [Fact]
+    public void A_loader_for_Legacy_does_not_count_in_Enhanced()
+    {
+        FakeGame enhanced = Game(GameEdition.Enhanced), legacy = Game(GameEdition.Legacy);
+        File.WriteAllText(Path.Combine(enhanced.Folder, "dinput8.dll"), "");
+        File.WriteAllText(Path.Combine(legacy.Folder, "dinput8.dll"), "");
+
+        SetupCheck check = Checks(enhanced).Single(c => c.Code == "asi-loader");
+        Assert.False(check.Ok);
+        Assert.Contains("dinput8.dll in the game folder", check.Message);
+        Assert.Contains("crashes", check.Message);
+        Assert.Contains("xinput1_4.dll", check.Message);
+        Assert.Contains(new GameInstall(enhanced.Folder, GameEdition.Enhanced).Missing(), m => m.Contains("dinput8.dll") && m.Contains("crashes"));
+        Assert.True(Checks(legacy).Single(c => c.Code == "asi-loader").Ok);
+
+        // With the right loader next to it, we do not know that it does harm.
+        File.WriteAllText(Path.Combine(enhanced.Folder, "xinput1_4.dll"), "");
+        Assert.True(Checks(enhanced).Single(c => c.Code == "asi-loader").Ok);
+        Assert.DoesNotContain(new GameInstall(enhanced.Folder, GameEdition.Enhanced).Missing(), m => m.Contains("dinput8.dll"));
+    }
+
+    private IReadOnlyList<SetupCheck> Checks(FakeGame game) =>
+        new StatusCommand(new Gta5Backend(), TextWriter.Null) { StationsFolder = Stations, GameFolder = game.Folder }.Report().Checks;
+
     [Theory]
     [InlineData("legacy", "acrol gta5 sync --edition legacy")]
     [InlineData("enhanced", "acrol gta5 sync")]

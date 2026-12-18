@@ -354,7 +354,7 @@ public sealed class SyncTests : IDisposable
         WritePack("one");
         Assert.True(Sync(game, dryRun: true));
         Assert.Contains("ASI loader", _log.ToString());
-        Assert.Contains("OpenRPF.asi", _log.ToString());
+        Assert.Contains("RageOpenV.asi", _log.ToString());
     }
 
     /// <summary>Runs status and returns what it printed. It must never change a file.</summary>
@@ -415,7 +415,7 @@ public sealed class SyncTests : IDisposable
         Assert.True(Sync(game));
 
         File.Delete(Path.Combine(Game, "OpenRPF.asi"));
-        Assert.Contains("OpenRPF.asi is not", Status(false));
+        Assert.Contains("RageOpenV.asi is not", Status(false));
         File.WriteAllText(Path.Combine(Game, "OpenRPF.asi"), "");
 
         byte[] hud = game.ReadCopy(FakeGame.Hud), list = game.ReadCopy(FakeGame.List);

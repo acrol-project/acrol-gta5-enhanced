@@ -133,20 +133,26 @@ internal sealed class Gta5Target : GameTarget
         try { openRage = OpenRage.Find(_openRage ?? _record.OpenRage, game.Folder).Program; }
         catch (BackendException) { }       // reported below
 
-        ModsLoader advised = _edition.ModsLoaders[0], mods = game.ModsLoader ?? advised;
-        string? version = mods == advised ? _edition.ModsLoaderVersion : null;
+        ModsLoader mods = game.ModsLoader ?? _edition.ModsLoaders[0];
+        SetupLink openRageGuide = new("OpenRAGE's guide", "https://openrage.dev/modding/#a-loader-for-the-mods-folder");
+        const string button = "open this game in OpenRAGE after your first Update game, and press \"Download and install\" above its file list. If OpenRAGE may not write to the game folder, start it as administrator.";
+        string scriptHook = $"download Script Hook V and copy only {_edition.AsiLoader} from it to the game folder.";
+        string loader = game.UnfitLoader is { } unfit
+            ? $"{unfit} in the game folder is a loader for the other edition: {_edition.Name} crashes with it while loading. Take it out (Undo in OpenRAGE's History, if OpenRAGE put it there). Then {scriptHook}"
+            : _edition.OpenRageHasLoader ? $"OpenRAGE can fetch one: {button} Or {scriptHook}"
+            : $"D{scriptHook[1..]} Do this before OpenRAGE offers to download a loader: the one it installs, {_edition.UnfitLoaders[0]}, makes {_edition.Name} crash while loading.";
         return
         [
             new("openrage", "OpenRAGE", openRage != null, !File.Exists(game.UpdateCopy) || problems.Any(p => p.Code == "outdated-copy"),
                 openRage ?? "OpenRAGE makes the copy of the game file that ACROL adds your stations to. Download it, start openrage-gui.exe once so that it finds your game, then choose openrage.exe here.",
                 new SetupOption(Gta5Backend.OpenRageOption, "Choose openrage.exe", "openrage.exe", Shared: true), [new("Download page", "https://github.com/Two-Play/openrage/releases/latest")]),
             new("asi-loader", "ASI loader", game.HasLoader, false,
-                game.HasLoader ? "Found in the game folder." : $"Download Script Hook V and copy only {_edition.AsiLoader} from it to the game folder.",
-                null, [new("Download page", "http://www.dev-c.com/gtav/scripthookv/")]),
+                game.HasLoader ? "Found in the game folder." : loader,
+                null, _edition.OpenRageHasLoader ? [openRageGuide, new("Script Hook V", "http://www.dev-c.com/gtav/scripthookv/")] : [new("Download page", "http://www.dev-c.com/gtav/scripthookv/")]),
             new("openrpf", mods.Name, game.ModsLoader != null, false,
-                game.ModsLoader != null ? "Found in the game folder." + (version == null ? "" : $" It has to be version {version}.")
-                    : $"Download {mods.Name}{(version == null ? "" : " " + version)} and copy {mods.File} to the game folder. It makes the game read the mods folder.",
-                null, [new("Download page", mods.Page)]),
+                game.ModsLoader != null ? "Found in the game folder." + (mods.Version == null ? "" : $" It has to be version {mods.Version}.")
+                    : $"{mods.Name} makes the game read the mods folder. OpenRAGE can fetch it: {button} Or download it and copy {mods.File} to the game folder.",
+                null, [openRageGuide, new("Download page", mods.Page)]),
             new("battleye", "BattlEye is off for Story Mode", null, false,
                 "BattlEye, the anti-cheat for GTA Online, may keep mods from loading. Turn it off for Story Mode, and on again before you play online. ACROL cannot check this.",
                 null, [new("Rockstar's explanation", "https://support.rockstargames.com/articles/1nenwhZlVrJY6CTFeSS2Fx/grand-theft-auto-battl-eye-faq")])
