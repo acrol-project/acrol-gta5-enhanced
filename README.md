@@ -89,6 +89,7 @@ You do not need a community HUD file.
 - **Done (0.1.0):** stations with music, idents, adverts and DJ clips **between** songs, with title and artist on screen.
 - **Done (0.2.0):** the [ACROL app](https://github.com/acrol-project/acrol-app), with a station maker.
 - **Done (0.3.0):** GTA V Legacy, and switching between games in the app.
+- **Done (0.4.0):** changing a station you added, also one that someone else made.
 - **Later:** DJ talking **over** the start and end of songs. The data can be written, but the game has not played it in our tests. See [docs/native-findings.md](docs/native-findings.md).
 - **Later:** a pleasant starter station as an optional download, made only of music free to share (CC0), with the source of every song listed.
 - **Later:** character reactions to the music.

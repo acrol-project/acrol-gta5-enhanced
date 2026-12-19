@@ -88,6 +88,7 @@ From then on, any program you run can change that `mods` folder, not only ACROL.
 | You want to | Do this |
 |---|---|
 | Add, change or remove a station | Do it on the **Stations** page, close the game, and press **Update game**. |
+| Take a song or the adverts out of a station someone gave you | Press **Edit** next to it. See [Change a station you added](https://github.com/acrol-project/acrol-app#change-a-station-you-added). |
 | See what is in the game | Look at the **Stations** page. |
 | Continue after a game update | Open ACROL. It says when its copy of the game's file is outdated, and replaces it after asking. Other mods that changed that file have to be installed again. |
 | Use a new version of ACROL | Unzip it to a new folder and delete the old one. Your stations and settings stay. |
