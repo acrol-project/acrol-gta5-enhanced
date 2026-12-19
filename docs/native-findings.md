@@ -169,6 +169,29 @@ First station made with `acrol build` and `acrol gta5 sync` (three songs, one DJ
 - Decision: our packs store track text (`<number>S`, `<number>A`) in `global.gxt2`, carry no `trackid.gxt2`, and declare no additional text. That last variant (no `trackid.gxt2` at all) is built but not yet tried in the game.
 - Track text numbers from 31000 work.
 
+## A station as an OpenIV package (.oiv): tried and set aside
+
+In December 2026 we built an export of one station as an `.oiv` package, for players who use a mod manager and not ACROL. It was tested with OpenRAGE 0.9.0 and in the game (Enhanced 1.0.1158.16), and then dropped: a package cannot bring a wheel icon, and a package's station did not play next to ACROL's own pack. The code was not released. What was learned:
+
+**The package**
+
+- **The pack must be described file by file.** A package that carries a finished `dlc.rpf` as one file is installed into the game folder itself. A package with `<archive path="update\x64\dlcpacks\<name>\dlc.rpf" createIfNotExist="True" type="RPF7">` and one `<add>` per file, the language archives nested the same way, is built in `mods`.
+- The line in `dlclist.xml` is an XML addition (`<add xpath="/SMandatoryPacksData/Paths" append="Last">`) inside `update\update.rpf`, the form OpenRAGE's own `dlc new --oiv` writes. The player's other entries stay.
+- The archive OpenRAGE builds from such a package is unencrypted (`OPEN`), like the ones we write, and its files are byte for byte those of the package.
+- On a copy of the Legacy files, the package and our own pack left each other's files alone: `sync` and `uninstall` kept the package's pack and its line, and the package kept `hud.gfx` and our line.
+- Nobody hands out names to packages, so every name followed from a hash of the station's id: the pack `acrol_<start of the id>_<6 hex digits>`, the station `RADIO_99_<PACK>`, text numbers in a block of 1000 from 100,000 up, and a wheel order from 200,000.
+
+**In the game**
+
+- A pack built by the installer loads, and alone its station plays, also next to a community radio pack.
+- Title and artist show with text numbers far above 65,535.
+- **A station whose name the HUD does not know leaves a gap on the wheel.** Pointing at the gap selects it, and its name and song show in the middle, but nothing lights up. A package cannot carry an icon: the HUD is the game's own file.
+- **First test, next to our own pack.** Our pack had `acrol_game.dat151.rel` and `acrol_sounds.dat54.rel`, the package `acrol_emo_redn_fecf2e_game…` and `…_sounds…`. Our own station was missing from the wheel. The package's station was there, showed title and artist for a moment, and stayed silent.
+- **Second test.** The package's data files were renamed to have no underscore before `_game` and `_sounds` (`acrolemorednfecf2e_game…`), and its sounds no longer shared file names with ours. Our own station was back on the wheel and played. The package's station still did not play.
+- **Our reading of the first test:** the game tells radio and sound data apart by the part of the file name before the first underscore, so both packs were `acrol` and the later one took the place of the earlier. The game's own 37 packs fit: 35 have no underscore there (`dlctuner_game`, although the wave pack is `dlc_tuner`), the two that have one are from 2023 and start differently (`dlcmp2023_1`, `dlc23_2`), and since 2024 the names have a hyphen (`dlc24-1`, `dlc24-2`). The same data name does appear in two of the game's packs where one updates the other (`dlcthelab`).
+- **Open: why the package stayed silent in the second test.** What the two packs still shared was the start of the wave pack name: `dlc_acrol` and `dlc_acrol_emo_redn_fecf2e`. If the game finds a wave pack by the start of its name, the package's sounds were looked up in ours. Not tested. Against it: the game has `dlc_tuner` next to `dlc_tuner_music`, and three more such pairs, though each pair is in one pack.
+- For any future pack of ours next to `acrol`: share neither the start of the data file names nor the start of the wave pack name.
+
 ## Log
 
 - RageOpenV 1.0 works on Enhanced 1.0.1158.16 in place of OpenRPF, with `xinput1_4.dll` from Script Hook V as ASI loader: stations on the wheel with their icons, sound plays (18 December 2026). OpenRAGE 0.9.0 fetched it with **Download and install**.
